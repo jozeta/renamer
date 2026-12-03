@@ -18,7 +18,10 @@ public final class JournalWriter: @unchecked Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(JournalDates.string(from: date))
+        }
         var stored = journal
         // Progress lives in the progress file; the JSON keeps the plan and the outcome.
         if stored.state == .running {
@@ -82,7 +85,13 @@ public enum JournalReader {
 
     public static func load(url: URL) throws -> Journal {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let text = try decoder.singleValueContainer().decode(String.self)
+            guard let date = JournalDates.date(from: text) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Bad date \(text)"))
+            }
+            return date
+        }
         var journal = try decoder.decode(Journal.self, from: Data(contentsOf: url))
         guard journal.state == .running else { return journal }
         let progress = url.deletingPathExtension().appendingPathExtension("progress")
@@ -97,5 +106,23 @@ public enum JournalReader {
             if fields[0] == -2 { journal.completedPhase2.remove(fields[1]) }
         }
         return journal
+    }
+}
+
+/// ISO 8601 with milliseconds, so operations started within the same second still sort in order.
+/// Whole-second dates are still read.
+enum JournalDates {
+    static func string(from date: Date) -> String {
+        formatter(fractional: true).string(from: date)
+    }
+
+    static func date(from text: String) -> Date? {
+        formatter(fractional: true).date(from: text) ?? formatter(fractional: false).date(from: text)
+    }
+
+    private static func formatter(fractional: Bool) -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = fractional ? [.withInternetDateTime, .withFractionalSeconds] : [.withInternetDateTime]
+        return formatter
     }
 }

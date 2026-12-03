@@ -93,31 +93,8 @@ public actor RenameExecutor {
         return finish(journal, renamed: journal.entries.count)
     }
 
-    /// Reverses every completed move, newest first. Moves that can't be reversed are recorded.
     func rollBack(_ journal: inout Journal) {
-        var stuck = false
-        for index in journal.entries.indices.reversed() where journal.completedPhase2.contains(index) {
-            let entry = journal.entries[index]
-            if let message = mover.move(entry.final, entry.temporary) {
-                journal.failures.append(JournalFailure(path: entry.final, message: "Could not be put back: \(message)"))
-                stuck = true
-            } else {
-                journal.completedPhase2.remove(index)
-                try? writer.recordProgress(journal.id, phase: -2, index: index)
-            }
-        }
-        for index in journal.entries.indices.reversed() where journal.completedPhase1.contains(index)
-            && !journal.completedPhase2.contains(index) {
-            let entry = journal.entries[index]
-            if let message = mover.move(entry.temporary, entry.original) {
-                journal.failures.append(JournalFailure(path: entry.temporary, message: "Could not be put back: \(message)"))
-                stuck = true
-            } else {
-                journal.completedPhase1.remove(index)
-                try? writer.recordProgress(journal.id, phase: -1, index: index)
-            }
-        }
-        journal.state = stuck ? .failed : .rolledBack
+        Recovery.reverseCompletedMoves(&journal, mover: mover, writer: writer)
     }
 
     private func finish(_ journal: Journal, renamed: Int) -> RenameOutcome {
