@@ -77,7 +77,11 @@ public enum PresetCodec {
         guard let object = try? JSONSerialization.jsonObject(with: data) else { throw .damaged }
         guard strings(in: object).allSatisfy({ $0.count <= maximumText }) else { throw .textTooLong }
         guard let file = try? JSONDecoder().decode(File.self, from: data) else { throw .damaged }
+        return try checked(file)
+    }
 
+    /// The preset in `file` with new ids, once its name and every step are within the limits.
+    private static func checked(_ file: File) throws(PresetError) -> RenamePreset {
         let name = file.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...maximumName).contains(name.count) else { throw .badName }
         guard file.pipeline.steps.count <= maximumSteps else { throw .tooManySteps }
