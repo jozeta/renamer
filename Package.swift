@@ -10,13 +10,16 @@ let package = Package(
         .target(name: "FileCore"),
         // Rename pipeline: steps, tokens, validation. Pure; no UI imports.
         .target(name: "RenameEngine", dependencies: ["FileCore"]),
+        // Journaled rename execution, history, undo and crash recovery. No UI imports.
+        .target(name: "History", dependencies: ["FileCore", "RenameEngine"]),
         .executableTarget(
             name: "Renamer",
-            dependencies: ["FileCore", "RenameEngine"],
+            dependencies: ["FileCore", "RenameEngine", "History"],
             resources: [.process("Resources")]
         ),
         .testTarget(name: "FileCoreTests", dependencies: ["FileCore"]),
         .testTarget(name: "RenameEngineTests", dependencies: ["RenameEngine"]),
+        .testTarget(name: "HistoryTests", dependencies: ["History"]),
         .testTarget(name: "RenamerTests", dependencies: ["Renamer"]),
     ]
 )
