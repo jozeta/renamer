@@ -22,15 +22,6 @@ public enum Validator {
             return folder.path + "/" + (insensitive ? normalized.lowercased() : normalized)
         }
 
-        let changing = proposals.filter { $0.status == .ok }
-        let sourceKeys = Set(changing.map { key(folder(of: $0), $0.item.name) })
-        let stayingKeys = Set(proposals.filter { $0.status != .ok }.map { key(folder(of: $0), $0.item.name) })
-        var targetCounts: [String: [String]] = [:]
-        for proposal in changing {
-            targetCounts[key(folder(of: proposal), proposal.newName), default: []].append(proposal.item.name)
-        }
-        let nested = nestedItems(changing)
-
         var contentsCache: [URL: Set<String>] = [:]
         func existingKeys(in folder: URL) -> Set<String> {
             if let cached = contentsCache[folder] { return cached }
@@ -39,31 +30,58 @@ public enum Validator {
             return keys
         }
 
-        return proposals.map { proposal in
-            guard proposal.status == .ok else { return proposal }
+        // A rejected proposal keeps its old name, which can block another proposal's target, so check
+        // again until no new rejections appear. Errors are only ever added, so this ends.
+        var results = proposals
+        var rejectedSomething = true
+        while rejectedSomething {
+            rejectedSomething = false
+            let changing = results.filter { $0.status == .ok }
+            let sourceKeys = Set(changing.map { key(folder(of: $0), $0.item.name) })
+            let stayingKeys = Set(results.filter { $0.status != .ok }.map { key(folder(of: $0), $0.item.name) })
+            var targetCounts: [String: [String]] = [:]
+            for proposal in changing {
+                targetCounts[key(folder(of: proposal), proposal.newName), default: []].append(proposal.item.name)
+            }
+            let nested = nestedItems(changing)
+
+            for index in results.indices where results[index].status == .ok {
+                let proposal = results[index]
+                let folder = folder(of: proposal)
+                let targetKey = key(folder, proposal.newName)
+                let taken = existingKeys(in: folder).contains(targetKey) && !sourceKeys.contains(targetKey)
+                let problem = problem(for: proposal, protected: protected, nested: nested,
+                                      sameTarget: (targetCounts[targetKey] ?? []).filter { $0 != proposal.item.name },
+                                      taken: taken || stayingKeys.contains(targetKey))
+                if let problem {
+                    results[index].status = .error(problem)
+                    rejectedSomething = true
+                }
+            }
+        }
+
+        return results.map { proposal in
+            guard case .ok = proposal.status else { return proposal }
             var result = proposal
-            let folder = folder(of: proposal)
-            let targetKey = key(folder, proposal.newName)
-            let others = (targetCounts[targetKey] ?? []).filter { $0 != proposal.item.name }
-
-            if let reason = FileOperations.invalidNameReason(proposal.newName) {
-                result.status = .error("Invalid name: \(reason).")
-            } else if let rule = protectionProblem(proposal, folder: folder, protected: protected) {
-                result.status = .error("Protected by “\(rule.path)”.")
-            } else if nested.contains(proposal.item.url) {
-                result.status = .error("This item and a folder around it are both being renamed. Rename the folder in a separate batch.")
-            } else if let other = others.first {
-                result.status = .error("Same new name as “\(other)”.")
-            } else if stayingKeys.contains(targetKey)
-                        || (existingKeys(in: folder).contains(targetKey) && !sourceKeys.contains(targetKey)) {
-                result.status = .error("“\(proposal.newName)” already exists in this folder.")
-            }
-
-            if case .ok = result.status {
-                result.warnings += warnings(for: proposal)
-            }
+            result.warnings += warnings(for: proposal)
             return result
         }
+    }
+
+    /// Why one proposal can't be renamed as part of this batch, or nil when it can.
+    private static func problem(for proposal: RenameProposal, protected: ProtectedPaths,
+                                nested: Set<URL>, sameTarget: [String], taken: Bool) -> String? {
+        let folder = folder(of: proposal)
+        if let reason = FileOperations.invalidNameReason(proposal.newName) { return "Invalid name: \(reason)." }
+        if let rule = protectionProblem(proposal, folder: folder, protected: protected) {
+            return "Protected by “\(rule.path)”."
+        }
+        if nested.contains(proposal.item.url) {
+            return "This item and a folder around it are both being renamed. Rename the folder in a separate batch."
+        }
+        if let other = sameTarget.first { return "Same new name as “\(other)”." }
+        if taken { return "“\(proposal.newName)” already exists in this folder." }
+        return nil
     }
 
     public static func volumeIsCaseInsensitive(_ folder: URL) -> Bool {

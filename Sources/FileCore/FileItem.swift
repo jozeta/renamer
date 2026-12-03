@@ -7,6 +7,8 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     public var id: URL { url }
     public let url: URL
     public let name: String
+    /// The name of the folder it is in, exactly as stored (URL can decompose it to NFD).
+    public let parentName: String
     public let isDirectory: Bool
     public let isPackage: Bool
     public let isSymlink: Bool
@@ -36,6 +38,10 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey,
     ]
 
+    private static func storedName(of folder: URL) -> String {
+        (try? folder.resourceValues(forKeys: [.nameKey]).name) ?? folder.lastPathComponent
+    }
+
     /// Reads one item's metadata. Symbolic links are described, not followed.
     public static func load(_ url: URL) throws -> FileItem {
         let fileURL = url.standardizedFileURL
@@ -55,6 +61,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         return FileItem(
             url: fileURL,
             name: values.name ?? fileURL.lastPathComponent,
+            parentName: Self.storedName(of: fileURL.deletingLastPathComponent()),
             isDirectory: isDirectory,
             isPackage: values.isPackage ?? false,
             isSymlink: isSymlink,

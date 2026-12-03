@@ -70,4 +70,15 @@ final class RegexStepTests: XCTestCase {
             XCTAssertEqual(try RegexStep.replace(example.before, options), example.after, example.pattern)
         }
     }
+
+    /// Review finding: group names and numbers must come from the same reading of the pattern.
+    func testNamedGroupsAfterACharacterClassOrAnEscapedBackslash() throws {
+        let inClass = RegexOptions(pattern: #"[(?<a>x)](?<b>y)"#, replacement: "${b}")
+        XCTAssertNil(RegexStep.validate(inClass))
+        XCTAssertEqual(try RegexStep.replace("ay", inClass), "y")
+        XCTAssertEqual(RegexStep.validate(RegexOptions(pattern: #"[(?<a>x)](?<b>y)"#, replacement: "${a}")), .unknownGroup("a"))
+        let afterBackslash = RegexOptions(pattern: #"\\(?<a>.)"#, replacement: "${a}")
+        XCTAssertNil(RegexStep.validate(afterBackslash))
+        XCTAssertEqual(try RegexStep.replace(#"\q"#, afterBackslash), "q")
+    }
 }

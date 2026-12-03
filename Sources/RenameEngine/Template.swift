@@ -121,7 +121,7 @@ private struct Renderer {
         case .name: return values.stem
         case .filename: return item.name
         case .ext, .extension: return item.isDirectory ? "" : item.nameParts(context.extensionPolicy).ext
-        case .parent, .parentName: return item.url.deletingLastPathComponent().lastPathComponent
+        case .parent, .parentName: return item.parentName
         case .counter:
             let digits = format?.count ?? context.counterPadding
             let number = String(values.counter)

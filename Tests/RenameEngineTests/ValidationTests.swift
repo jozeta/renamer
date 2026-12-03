@@ -114,4 +114,16 @@ final class ValidationTests: XCTestCase {
         XCTAssertTrue(isError(result[0]))
         XCTAssertEqual(result[1].status, .unchanged)
     }
+
+    /// Review finding: a name is only freed when its holder really is renamed.
+    func testANameHeldByARejectedRenameIsNotFree() throws {
+        let result = validate([proposal(try item("x.txt"), "y.txt"), proposal(try item("y.txt"), "a/b.txt")])
+        XCTAssertTrue(result.allSatisfy(isError), "\(result.map(\.status))")
+    }
+
+    func testRejectionsCascadeAlongAChain() throws {
+        let result = validate([proposal(try item("p.txt"), "q.txt"), proposal(try item("q.txt"), "r.txt"),
+                               proposal(try item("r.txt"), "")])
+        XCTAssertTrue(result.allSatisfy(isError), "\(result.map(\.status))")
+    }
 }

@@ -81,7 +81,8 @@ public enum RegexStep {
 
     private struct Compiled {
         let regex: NSRegularExpression
-        let names: [String]
+        /// Each capturing group's name (nil when unnamed); group n is at index n − 1.
+        let groups: [String?]
 
         init(_ options: RegexOptions) throws(RegexError) {
             var flags: NSRegularExpression.Options = []
@@ -94,7 +95,7 @@ public enum RegexStep {
             } catch {
                 throw .invalidPattern(Self.reason(for: error))
             }
-            names = Self.groupNames(in: options.pattern)
+            groups = Self.capturingGroups(in: options.pattern)
         }
 
         func matches(in text: String) -> [NSTextCheckingResult] {
@@ -107,8 +108,10 @@ public enum RegexStep {
                 guard (0...regex.numberOfCaptureGroups).contains(number) else { throw .unknownGroup(group) }
                 return number
             }
-            guard let index = names.firstIndex(of: group) else { throw .unknownGroup(group) }
-            return namedGroupNumbers[index]
+            guard let index = groups.firstIndex(of: group), index < regex.numberOfCaptureGroups else {
+                throw .unknownGroup(group)
+            }
+            return index + 1
         }
 
         func template(_ replacement: String) throws(RegexError) -> RegexTemplate {
@@ -138,20 +141,10 @@ public enum RegexStep {
             return RegexTemplate(parts: parts)
         }
 
-        /// Group numbers of the named groups, in the order the names appear.
-        private var namedGroupNumbers: [Int] {
-            Self.openingGroups(in: regex.pattern).enumerated().compactMap { $0.element ? $0.offset + 1 : nil }
-        }
-
-        private static func groupNames(in pattern: String) -> [String] {
-            guard let finder = try? NSRegularExpression(pattern: #"(?<!\\)\(\?<([A-Za-z][A-Za-z0-9]*)>"#) else { return [] }
-            return finder.matches(in: pattern, range: NSRange(location: 0, length: (pattern as NSString).length))
-                .map { (pattern as NSString).substring(with: $0.range(at: 1)) }
-        }
-
-        /// For each capturing group in order: true when it is named. Skips escaped and non-capturing parens.
-        private static func openingGroups(in pattern: String) -> [Bool] {
-            var result: [Bool] = []
+        /// Every capturing group in order: its name, or nil when it is unnamed. Skips escaped
+        /// characters, character classes and non-capturing groups, so names and numbers always agree.
+        private static func capturingGroups(in pattern: String) -> [String?] {
+            var result: [String?] = []
             let characters = Array(pattern)
             var index = 0
             var inClass = false
@@ -162,12 +155,13 @@ public enum RegexStep {
                 if character == "(" && !inClass {
                     if index + 1 < characters.count && characters[index + 1] == "?" {
                         // (?<name>…) captures; (?:…), (?=…), (?<=…), (?<!…) and flags don't.
-                        if index + 2 < characters.count && characters[index + 2] == "<",
-                           index + 3 < characters.count, characters[index + 3] != "=", characters[index + 3] != "!" {
-                            result.append(true)
+                        if index + 3 < characters.count, characters[index + 2] == "<",
+                           characters[index + 3] != "=", characters[index + 3] != "!" {
+                            let rest = characters[(index + 3)...]
+                            result.append(rest.firstIndex(of: ">").map { String(characters[(index + 3)..<$0]) })
                         }
                     } else {
-                        result.append(false)
+                        result.append(nil)
                     }
                 }
                 index += 1

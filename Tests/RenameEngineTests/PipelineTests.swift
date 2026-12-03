@@ -142,4 +142,31 @@ final class PipelineTests: XCTestCase {
         let pipeline = Pipeline(steps: [step(.number(NumberOptions())), step(.trim)], sort: .modified, ascending: false)
         XCTAssertEqual(try JSONDecoder().decode(Pipeline.self, from: JSONEncoder().encode(pipeline)), pipeline)
     }
+
+    /// Review finding: Descending must reverse the order the files were added.
+    func testSortByAddedDescending() throws {
+        var number = NumberOptions()
+        number.padding = 1
+        let files = try items(["c.txt", "a.txt", "b.txt"])
+        XCTAssertEqual(names(Pipeline(steps: [step(.number(number))], sort: .added, ascending: true), files),
+                       ["c_1.txt", "a_2.txt", "b_3.txt"])
+        XCTAssertEqual(names(Pipeline(steps: [step(.number(number))], sort: .added, ascending: false), files),
+                       ["c_3.txt", "a_2.txt", "b_1.txt"])
+    }
+
+    /// Review finding: files without a date sort last in both directions.
+    func testMissingDatesSortLastWhenDescending() throws {
+        var number = NumberOptions()
+        number.padding = 1
+        let files = try items(["none.jpg", "old.jpg", "new.jpg"])
+        let dates = ["old.jpg": Date(timeIntervalSince1970: 100), "new.jpg": Date(timeIntervalSince1970: 200)]
+        let exif = RenameContext(now: Date(timeIntervalSince1970: 0), timeZone: TimeZone(identifier: "UTC")!,
+                                 imageMetadata: { url in dates[url.lastPathComponent].map { ImageMetadata(captureDate: $0) } })
+        func numbered(ascending: Bool) -> [String] {
+            let pipeline = Pipeline(steps: [step(.number(number))], sort: .exifDate, ascending: ascending)
+            return PipelineEngine.apply(pipeline, to: files, context: exif).map(\.newName)
+        }
+        XCTAssertEqual(numbered(ascending: true), ["none_3.jpg", "old_1.jpg", "new_2.jpg"])
+        XCTAssertEqual(numbered(ascending: false), ["none_3.jpg", "old_2.jpg", "new_1.jpg"])
+    }
 }

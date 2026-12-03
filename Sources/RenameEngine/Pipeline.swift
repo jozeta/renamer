@@ -176,10 +176,10 @@ public enum PipelineEngine {
         let exifDates: [Date?] = pipeline.sort == .exifDate
             ? items.map { $0.isCloudPlaceholder ? nil : context.imageMetadata($0.url)?.captureDate } : []
         let order = items.indices.sorted { lhs, rhs in
-            let result = compare(items[lhs], items[rhs], key: pipeline.sort,
+            let result = compare(items[lhs], items[rhs], key: pipeline.sort, ascending: pipeline.ascending,
                                  exif: exifDates.isEmpty ? nil : (exifDates[lhs], exifDates[rhs]))
-            if result == .orderedSame { return lhs < rhs }
-            return pipeline.ascending ? result == .orderedAscending : result == .orderedDescending
+            if result == .orderedSame { return pipeline.ascending || pipeline.sort != .added ? lhs < rhs : lhs > rhs }
+            return result == .orderedAscending
         }
         var global = Array(repeating: 0, count: items.count)
         var folder = Array(repeating: 0, count: items.count)
@@ -193,23 +193,35 @@ public enum PipelineEngine {
         return (global, folder)
     }
 
-    private static func compare(_ lhs: FileItem, _ rhs: FileItem, key: SortKey,
+    /// The order of two items in the final sort, direction included. For `.added` it is
+    /// `.orderedSame`, so the caller's tie-break by input position decides (reversed when descending).
+    private static func compare(_ lhs: FileItem, _ rhs: FileItem, key: SortKey, ascending: Bool,
                                 exif: (Date?, Date?)?) -> ComparisonResult {
+        func directed(_ result: ComparisonResult) -> ComparisonResult {
+            guard !ascending else { return result }
+            switch result {
+            case .orderedAscending: return .orderedDescending
+            case .orderedDescending: return .orderedAscending
+            case .orderedSame: return .orderedSame
+            }
+        }
         switch key {
-        case .naturalName: return lhs.name.localizedStandardCompare(rhs.name)
-        case .name: return lhs.name.compare(rhs.name)
-        case .created: return compareDates(lhs.created, rhs.created)
-        case .modified: return compareDates(lhs.modified, rhs.modified)
-        case .size: return lhs.size == rhs.size ? .orderedSame : (lhs.size < rhs.size ? .orderedAscending : .orderedDescending)
-        case .exifDate: return compareDates(exif?.0, exif?.1)
+        case .naturalName: return directed(lhs.name.localizedStandardCompare(rhs.name))
+        case .name: return directed(lhs.name.compare(rhs.name))
+        case .created: return compareDates(lhs.created, rhs.created, directed)
+        case .modified: return compareDates(lhs.modified, rhs.modified, directed)
+        case .size:
+            return directed(lhs.size == rhs.size ? .orderedSame : (lhs.size < rhs.size ? .orderedAscending : .orderedDescending))
+        case .exifDate: return compareDates(exif?.0, exif?.1, directed)
         case .added: return .orderedSame
         }
     }
 
-    /// Missing dates sort last.
-    private static func compareDates(_ lhs: Date?, _ rhs: Date?) -> ComparisonResult {
+    /// Missing dates sort last whatever the direction.
+    private static func compareDates(_ lhs: Date?, _ rhs: Date?,
+                                     _ directed: (ComparisonResult) -> ComparisonResult) -> ComparisonResult {
         switch (lhs, rhs) {
-        case let (lhs?, rhs?): lhs.compare(rhs)
+        case let (lhs?, rhs?): directed(lhs.compare(rhs))
         case (nil, nil): .orderedSame
         case (nil, _): .orderedDescending
         case (_, nil): .orderedAscending

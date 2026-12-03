@@ -108,4 +108,17 @@ final class TemplateTests: XCTestCase {
             return error
         }
     }
+
+    /// Review finding: URL can hand back a decomposed (NFD) folder name; new names must use the stored form.
+    func testParentUsesTheFolderNameAsStored() throws {
+        let nfc = "\u{00C5}re"
+        // mkdir stores the name as given; Foundation's createDirectory(at:) would store it decomposed.
+        XCTAssertEqual(mkdir(folder.path + "/" + nfc, 0o755), 0)
+        let listed = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        let inside = try XCTUnwrap(listed.first).appendingPathComponent("a.txt")
+        FileManager.default.createFile(atPath: inside.path, contents: Data("x".utf8))
+        let item = try FileItem.load(inside)
+        let text = try render("{parent}", item).text
+        XCTAssertEqual(Array(text.unicodeScalars), Array(nfc.unicodeScalars))
+    }
 }
