@@ -29,7 +29,7 @@ public enum RegexError: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case let .invalidPattern(reason): "The regular expression is not valid: \(reason)"
-        case let .unknownGroup(group): "The expression has no group “\(group)”."
+        case let .unknownGroup(group): "No group “\(group)” could be found. If the expression has one, use its number instead, such as $2."
         }
     }
 }
@@ -108,7 +108,10 @@ public enum RegexStep {
                 guard (0...regex.numberOfCaptureGroups).contains(number) else { throw .unknownGroup(group) }
                 return number
             }
-            guard let index = groups.firstIndex(of: group), index < regex.numberOfCaptureGroups else {
+            // If this reading of the pattern disagrees with the regex (comments under (?x), say), the
+            // names can't be trusted, so refuse rather than pick the wrong group.
+            guard groups.count == regex.numberOfCaptureGroups,
+                  let index = groups.firstIndex(of: group), index < regex.numberOfCaptureGroups else {
                 throw .unknownGroup(group)
             }
             return index + 1
@@ -147,12 +150,23 @@ public enum RegexStep {
             var result: [String?] = []
             let characters = Array(pattern)
             var index = 0
-            var inClass = false
+            var classDepth = 0 // ICU sets nest: [[a-z](]
             while index < characters.count {
                 let character = characters[index]
-                if character == "\\" { index += 2; continue }
-                if character == "[" { inClass = true } else if character == "]" { inClass = false }
-                if character == "(" && !inClass {
+                if character == "\\" {
+                    // \Q…\E is quoted text: nothing in it is a group.
+                    if index + 1 < characters.count, characters[index + 1] == "Q" {
+                        index += 2
+                        while index < characters.count,
+                              !(characters[index] == "\\" && index + 1 < characters.count && characters[index + 1] == "E") {
+                            index += 1
+                        }
+                    }
+                    index += 2
+                    continue
+                }
+                if character == "[" { classDepth += 1 } else if character == "]" && classDepth > 0 { classDepth -= 1 }
+                if character == "(" && classDepth == 0 {
                     if index + 1 < characters.count && characters[index + 1] == "?" {
                         // (?<name>…) captures; (?:…), (?=…), (?<=…), (?<!…) and flags don't.
                         if index + 3 < characters.count, characters[index + 2] == "<",

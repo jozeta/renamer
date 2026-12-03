@@ -81,4 +81,20 @@ final class RegexStepTests: XCTestCase {
         XCTAssertNil(RegexStep.validate(afterBackslash))
         XCTAssertEqual(try RegexStep.replace(#"\q"#, afterBackslash), "q")
     }
+
+    /// Review finding: quoted text and nested sets don't count as groups, and a pattern the reading
+    /// can't follow refuses names instead of picking the wrong group.
+    func testNamedGroupsAfterQuotingNestedSetsAndComments() throws {
+        let quoted = RegexOptions(pattern: #"\Q(\E(?<a>x)(?<b>y)"#, replacement: "${a}")
+        XCTAssertNil(RegexStep.validate(quoted))
+        XCTAssertEqual(try RegexStep.replace("(xy", quoted), "x")
+        let nested = RegexOptions(pattern: #"[[a-c](](?<a>x)(?<b>y)"#, replacement: "${b}")
+        XCTAssertNil(RegexStep.validate(nested))
+        XCTAssertEqual(try RegexStep.replace("(xy", nested), "y")
+        // A ( in a comment: the reading disagrees with the regex, so the name is refused.
+        let commented = RegexOptions(pattern: "(?x) (?<a>x) # (\n (?<b>y)", replacement: "${b}")
+        XCTAssertEqual(RegexStep.validate(commented), .unknownGroup("b"))
+        // Numbers still work there.
+        XCTAssertNil(RegexStep.validate(RegexOptions(pattern: "(?x) (?<a>x) # (\n (?<b>y)", replacement: "$2")))
+    }
 }
