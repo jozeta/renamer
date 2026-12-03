@@ -142,6 +142,8 @@ final class DuplicatesModel {
                 case .finished(let result): self.phase = .finished(result)
                 }
             }
+            // Once the result is shown, forget files that no longer exist, so the cache doesn't only grow.
+            if let cache { Task.detached(priority: .background) { cache.removeMissing() } }
         }
     }
 

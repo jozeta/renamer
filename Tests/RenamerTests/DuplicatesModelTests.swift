@@ -120,4 +120,22 @@ final class DuplicatesModelTests: XCTestCase {
         XCTAssertEqual(copies.shownSaving, item.size)
         XCTAssertNil(related.shownSaving, "likely-related files are not copies")
     }
+
+    func testAScanDropsCacheEntriesOfFilesThatAreGone() async throws {
+        let cacheURL = folder.appendingPathComponent("cache/hash-cache.sqlite")
+        model = DuplicatesModel(files: files, settings: settings, cacheURL: cacheURL)
+        try write("a.txt", "same")
+        try write("b.txt", "same")
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        XCTAssertEqual(try HashCache(url: cacheURL).count, 2)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("b.txt"))
+        model.clearResult()
+        model.start()
+        await waitUntilDone()
+        let deadline = Date().addingTimeInterval(5)
+        while try HashCache(url: cacheURL).count > 1 && Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(try HashCache(url: cacheURL).count, 1)
+    }
 }
