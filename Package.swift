@@ -12,14 +12,17 @@ let package = Package(
         .target(name: "RenameEngine", dependencies: ["FileCore"]),
         // Journaled rename execution, history, undo and crash recovery. No UI imports.
         .target(name: "History", dependencies: ["FileCore", "RenameEngine"]),
+        // Duplicate finding: hashing, similarity, scores with evidence, grouping. No UI imports.
+        .target(name: "DuplicateEngine", dependencies: ["FileCore"]),
         .executableTarget(
             name: "Renamer",
-            dependencies: ["FileCore", "RenameEngine", "History"],
+            dependencies: ["FileCore", "RenameEngine", "History", "DuplicateEngine"],
             resources: [.process("Resources")]
         ),
         .testTarget(name: "FileCoreTests", dependencies: ["FileCore"]),
         .testTarget(name: "RenameEngineTests", dependencies: ["RenameEngine"]),
         .testTarget(name: "HistoryTests", dependencies: ["History"]),
+        .testTarget(name: "DuplicateEngineTests", dependencies: ["DuplicateEngine", "FileCore"]),
         .testTarget(name: "RenamerTests", dependencies: ["Renamer"]),
     ]
 )
