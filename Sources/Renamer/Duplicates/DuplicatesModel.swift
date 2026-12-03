@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import FileCore
 import DuplicateEngine
+import History
 
 /// The Duplicates section: what to scan, the scan while it runs, and its result.
 @MainActor
@@ -49,18 +50,23 @@ final class DuplicatesModel {
     var selectedGroupID: UUID?
     /// Folders that could not be read while collecting files.
     private(set) var collectIssues: [ScanIssue] = []
+    /// Files chosen for removal. Rules fill it in identical groups only; the user changes it freely.
+    private(set) var selected: Set<URL> = []
 
     private let files: FileListModel
     private let settings: AppSettings
+    private let history: HistoryModel
     private let cacheURL: URL?
     private var task: Task<Void, Never>?
     private var generation = 0
     /// Opened on the first scan and shared by every later one, so scans never compete for the file.
     private var cache: HashCache?
 
-    init(files: FileListModel, settings: AppSettings, cacheURL: URL? = DuplicatesModel.defaultCacheURL) {
+    init(files: FileListModel, settings: AppSettings, history: HistoryModel,
+         cacheURL: URL? = DuplicatesModel.defaultCacheURL) {
         self.files = files
         self.settings = settings
+        self.history = history
         self.cacheURL = cacheURL
     }
 
@@ -118,6 +124,7 @@ final class DuplicatesModel {
         let cacheURL = cacheURL
         collectIssues = []
         selectedGroupID = nil
+        selected = []
         phase = .collecting(found: 0)
 
         task = Task { [weak self] in
@@ -145,7 +152,9 @@ final class DuplicatesModel {
                 case .stage(let stage): self.phase = .scanning(stage, nil)
                 case .progress(let progress):
                     if case let .scanning(stage, _) = self.phase { self.phase = .scanning(stage, progress) }
-                case .finished(let result): self.phase = .finished(result)
+                case .finished(let result):
+                    self.phase = .finished(result)
+                    self.applyRules(to: nil)
                 }
             }
             // Once the result is shown, forget files that no longer exist, so the cache doesn't only grow.
@@ -165,5 +174,104 @@ final class DuplicatesModel {
         guard !isScanning else { return }
         phase = .idle
         selectedGroupID = nil
+        selected = []
     }
+
+    // MARK: Choosing what to remove
+
+    var rules: [SelectionRule] {
+        get { settings.selectionRules }
+        set { settings.selectionRules = newValue.isEmpty ? AppSettings.defaultSelectionRules : newValue }
+    }
+
+    /// The file the rules would keep.
+    func keeper(of group: DuplicateGroup) -> URL { Selection.keeper(in: group, rules: rules) }
+
+    func isSelected(_ url: URL) -> Bool { selected.contains(url) }
+
+    func toggle(_ url: URL) {
+        if selected.remove(url) == nil { selected.insert(url) }
+    }
+
+    /// Selects every file but the keeper: in one group, or (nil) in every identical group. Groups of
+    /// likely-related files are never selected automatically, only when the user applies a rule to one.
+    func applyRules(to group: DuplicateGroup?) {
+        let groups = group.map { [$0] } ?? (result?.groups ?? []).filter { $0.kind == .identical }
+        for group in groups {
+            selected.subtract(group.files.map(\.url))
+            selected.formUnion(Selection.toRemove(in: group, rules: rules))
+        }
+    }
+
+    /// Swaps selected and unselected files in a group, never ending with all of them selected.
+    func invert(_ group: DuplicateGroup) {
+        let urls = Set(group.files.map(\.url))
+        let inverted = Selection.inverted(selected.intersection(urls), in: group, rules: rules)
+        selected.subtract(urls)
+        selected.formUnion(inverted)
+    }
+
+    func clearSelection() { selected = [] }
+
+    /// The selected files' total size, each file once.
+    var selectedSize: Int64 { Selection.size(of: selected, in: result?.groups ?? []) }
+
+    /// What removing the selection would do, for the confirmation summary.
+    func removalPlan() -> RemovalPlan {
+        let groups = result?.groups ?? []
+        var byURL: [URL: FileItem] = [:]
+        for group in groups { for file in group.files where selected.contains(file.url) { byURL[file.url] = file } }
+        let chosen = byURL.values.sorted { $0.url.path < $1.url.path }
+        let protected = settings.protectedPaths
+        var items: [FileItem] = [], blocked: [RemovalPlan.Blocked] = []
+        for item in chosen {
+            let rule = protected.protection(for: item.url).flatMap { $0.kind == .deny ? $0 : nil }
+                ?? protected.protectedDescendant(of: item.url)
+            if let rule {
+                blocked.append(RemovalPlan.Blocked(item: item, reason: FileOperationError.protected(rule).message))
+            } else {
+                items.append(item)
+            }
+        }
+        let identical = Set(groups.filter { $0.kind == .identical }.flatMap { $0.files.map(\.url) })
+        return RemovalPlan(items: items, blocked: blocked,
+                           chosenNotIdentical: items.filter { !identical.contains($0.url) },
+                           wholeGroups: groups.filter { group in group.files.allSatisfy { selected.contains($0.url) } },
+                           size: items.reduce(0) { $0 + $1.size })
+    }
+
+    /// Removes the confirmed files, then takes them out of the result and the Renamer list.
+    func remove(_ plan: RemovalPlan, permanently: Bool) async -> RemovalOutcome {
+        let outcome = await history.remove(plan.items, permanently: permanently, protected: settings.protectedPaths)
+        let removals = outcome.journal.removals ?? []
+        let gone = Set(plan.items.indices.filter { index in
+            index < removals.count && (removals[index].trashed != nil || removals[index].removed)
+        }.map { plan.items[$0].url })
+        selected.subtract(gone)
+        if let result { phase = .finished(result.removing(gone)) }
+        files.replace(Dictionary(gone.map { ($0.path, FileItem?.none) }) { first, _ in first })
+        return outcome
+    }
+}
+
+/// The confirmation summary for removing duplicates.
+struct RemovalPlan {
+    struct Blocked: Identifiable {
+        let item: FileItem
+        let reason: String
+        var id: URL { item.url }
+    }
+
+    /// The files that will be removed.
+    let items: [FileItem]
+    /// Selected files that can't be removed, with the reason.
+    let blocked: [Blocked]
+    /// Of `items`, those in no identical group: chosen by the user, not proven copies.
+    let chosenNotIdentical: [FileItem]
+    /// Groups with every file selected: nothing of them would be left.
+    let wholeGroups: [DuplicateGroup]
+    /// Total size of `items` ("up to": APFS clones share storage).
+    let size: Int64
+
+    var isEmpty: Bool { items.isEmpty }
 }

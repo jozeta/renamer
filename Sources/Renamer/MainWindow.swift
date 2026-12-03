@@ -45,7 +45,7 @@ struct MainWindow: View {
         _files = State(initialValue: files)
         _history = State(initialValue: history)
         _renamer = State(initialValue: RenamerModel(files: files, settings: settings, history: history))
-        _duplicates = State(initialValue: DuplicatesModel(files: files, settings: settings))
+        _duplicates = State(initialValue: DuplicatesModel(files: files, settings: settings, history: history))
     }
 
     private var selectedItem: FileItem? {

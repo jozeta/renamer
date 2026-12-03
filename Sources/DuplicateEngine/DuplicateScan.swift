@@ -46,6 +46,15 @@ public struct DuplicateResult: Sendable {
     public let potentialSaving: Int64
     /// Files in iCloud or another cloud folder that aren't on this Mac: compared by name only.
     public let skippedPlaceholders: Int
+
+    /// The result once these files are gone (moved to the Trash, say): groups left with one file
+    /// disappear, and the saving is counted again.
+    public func removing(_ urls: Set<URL>) -> DuplicateResult {
+        let kept = groups.compactMap { $0.removing(urls) }
+        let saving = kept.filter { $0.kind == .identical }.reduce(0) { $0 + $1.potentialSaving }
+        return DuplicateResult(groups: kept, issues: issues, warnings: warnings, filesCompared: filesCompared,
+                               potentialSaving: saving, skippedPlaceholders: skippedPlaceholders)
+    }
 }
 
 /// One duplicate scan: collect, hash, compare names, group. Runs off the main thread and stops as

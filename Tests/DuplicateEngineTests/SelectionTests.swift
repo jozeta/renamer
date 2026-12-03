@@ -104,4 +104,28 @@ final class SelectionTests: XCTestCase {
         let data = try JSONEncoder().encode(rules)
         XCTAssertEqual(try JSONDecoder().decode([SelectionRule].self, from: data), rules)
     }
+
+    func testRemovingFilesFromAGroupKeepsItsIdentity() throws {
+        let files = [item("/x/a.txt"), item("/x/b.txt"), item("/x/c.txt")]
+        let pairs = [PairScore(first: files[0].url, second: files[1].url, score: 80, evidence: []),
+                     PairScore(first: files[1].url, second: files[2].url, score: 70, evidence: [])]
+        let related = DuplicateGroup(kind: .likelyRelated, files: files, score: 70, evidence: [], pairs: pairs)
+        let smaller = try XCTUnwrap(related.removing([files[2].url]))
+        XCTAssertEqual(smaller.id, related.id)
+        XCTAssertEqual(smaller.files.map(\.url.path), ["/x/a.txt", "/x/b.txt"])
+        XCTAssertEqual(smaller.pairs.count, 1)
+        XCTAssertEqual(smaller.score, 80, "the weakest remaining pair")
+        XCTAssertNil(related.removing([files[0].url, files[1].url]), "one file is not a group")
+    }
+
+    func testRemovingFilesFromAResultDropsEmptiedGroupsAndRecountsTheSaving() {
+        let copies = group([item("/x/a.txt", size: 10), item("/x/b.txt", size: 10), item("/x/c.txt", size: 10)])
+        let pair = group([item("/y/a.txt", size: 5), item("/y/b.txt", size: 5)])
+        let result = DuplicateResult(groups: [copies, pair], issues: [], warnings: [], filesCompared: 5,
+                                     potentialSaving: 25, skippedPlaceholders: 0)
+        let after = result.removing([URL(fileURLWithPath: "/x/c.txt"), URL(fileURLWithPath: "/y/b.txt")])
+        XCTAssertEqual(after.groups.map(\.id), [copies.id])
+        XCTAssertEqual(after.potentialSaving, 10)
+        XCTAssertEqual(after.filesCompared, 5)
+    }
 }

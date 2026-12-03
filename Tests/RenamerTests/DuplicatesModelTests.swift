@@ -1,6 +1,7 @@
 import XCTest
 import FileCore
 import DuplicateEngine
+import History
 @testable import Renamer
 
 @MainActor
@@ -9,6 +10,7 @@ final class DuplicatesModelTests: XCTestCase {
     private var defaults: UserDefaults!
     private var settings: AppSettings!
     private var files: FileListModel!
+    private var history: HistoryModel!
     private var model: DuplicatesModel!
 
     override func setUp() async throws {
@@ -17,7 +19,8 @@ final class DuplicatesModelTests: XCTestCase {
         defaults = try XCTUnwrap(UserDefaults(suiteName: "renamer-tests-\(UUID().uuidString)"))
         settings = AppSettings(defaults: defaults)
         files = FileListModel()
-        model = DuplicatesModel(files: files, settings: settings, cacheURL: nil)
+        history = HistoryModel(store: HistoryStore(directory: folder.appendingPathComponent(".history")), files: files)
+        model = DuplicatesModel(files: files, settings: settings, history: history, cacheURL: nil)
     }
 
     override func tearDown() async throws { try? FileManager.default.removeItem(at: folder) }
@@ -123,7 +126,7 @@ final class DuplicatesModelTests: XCTestCase {
 
     func testAScanDropsCacheEntriesOfFilesThatAreGone() async throws {
         let cacheURL = folder.appendingPathComponent("cache/hash-cache.sqlite")
-        model = DuplicatesModel(files: files, settings: settings, cacheURL: cacheURL)
+        model = DuplicatesModel(files: files, settings: settings, history: history, cacheURL: cacheURL)
         try write("a.txt", "same")
         try write("b.txt", "same")
         model.folders = [folder]

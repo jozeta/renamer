@@ -66,13 +66,30 @@ public struct DuplicateGroup: Identifiable, Sendable {
 
     public init(kind: MatchKind, files: [FileItem], score: Int, evidence: [Evidence], pairs: [PairScore] = [],
                 hash: String? = nil) {
-        id = UUID()
+        self.init(id: UUID(), kind: kind, files: files, score: score, evidence: evidence, pairs: pairs, hash: hash)
+    }
+
+    private init(id: UUID, kind: MatchKind, files: [FileItem], score: Int, evidence: [Evidence], pairs: [PairScore],
+                 hash: String?) {
+        self.id = id
         self.kind = kind
         self.files = files.sorted { $0.url.path < $1.url.path }
         self.score = score
         self.evidence = evidence
         self.pairs = pairs
         self.hash = hash
+    }
+
+    /// The group without these files, under the same id; nil when fewer than two files are left.
+    /// A heuristic group's score becomes its weakest remaining pair.
+    public func removing(_ urls: Set<URL>) -> DuplicateGroup? {
+        let kept = files.filter { !urls.contains($0.url) }
+        guard kept.count >= 2 else { return nil }
+        guard kept.count < files.count else { return self }
+        let keptPairs = pairs.filter { !urls.contains($0.first) && !urls.contains($0.second) }
+        let weakest = keptPairs.min { $0.score < $1.score }
+        return DuplicateGroup(id: id, kind: kind, files: kept, score: weakest?.score ?? score,
+                              evidence: weakest?.evidence ?? evidence, pairs: keptPairs, hash: hash)
     }
 
     public var totalSize: Int64 { files.reduce(0) { $0 + $1.size } }

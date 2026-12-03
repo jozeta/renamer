@@ -87,6 +87,37 @@ final class HistoryModel {
         return outcome
     }
 
+    /// Moves files to the Trash (or deletes them for good), journaled, then reloads the history.
+    func remove(_ items: [FileItem], permanently: Bool, protected: ProtectedPaths) async -> RemovalOutcome {
+        isWorking = true
+        defer { isWorking = false }
+        let removals = RemovalExecutor(writer: writer, operations: FileOperations(protected: protected))
+        let outcome = permanently ? await removals.deletePermanently(items) : await removals.trash(items)
+        await reload()
+        return outcome
+    }
+
+    /// A trash operation with files still in the Trash that haven't been put back.
+    func canRestore(_ journal: Journal) -> Bool {
+        journal.kind == .trash && (journal.removals ?? []).contains { $0.trashed != nil && !$0.restored }
+    }
+
+    /// What restoring would do now, file by file. Checked off the main thread.
+    func restorePlan(for journal: Journal) async -> RestoreRequest {
+        let items = await Task.detached(priority: .userInitiated) { Restore.plan(journal) }.value
+        return RestoreRequest(journal: journal, items: items)
+    }
+
+    /// Puts back exactly the files the user confirmed; never replaces anything.
+    func restore(_ request: RestoreRequest, protected: ProtectedPaths) async -> RemovalOutcome {
+        isWorking = true
+        defer { isWorking = false }
+        let removals = RemovalExecutor(writer: writer, operations: FileOperations(protected: protected))
+        let outcome = await removals.restore(request.items, of: request.journal)
+        await reload()
+        return outcome
+    }
+
     /// After a crash: every file back to its original name.
     func rollBack(_ journal: Journal) async -> Journal {
         await recover(journal) { Recovery.rollBack($0, writer: $1) }
@@ -134,5 +165,12 @@ enum MovedItems {
 struct UndoRequest: Identifiable {
     let journal: Journal
     let items: [UndoItem]
+    var id: UUID { journal.id }
+}
+
+/// A restore as shown to the user for confirmation.
+struct RestoreRequest: Identifiable {
+    let journal: Journal
+    let items: [RestoreItem]
     var id: UUID { journal.id }
 }

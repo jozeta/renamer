@@ -32,6 +32,9 @@ final class AppSettings {
     var pipeline: Pipeline? { didSet { save(pipeline, as: Keys.pipeline) } }
     /// How the duplicate finder compares files, and its scoring weights.
     var duplicateOptions: DuplicateScanOptions { didSet { save(duplicateOptions, as: Keys.duplicateOptions) } }
+    /// Which file of a duplicate group to keep, rule by rule.
+    var selectionRules: [SelectionRule] { didSet { save(selectionRules, as: Keys.selectionRules) } }
+    static let defaultSelectionRules: [SelectionRule] = [.keepOldest]
 
     static let defaultNumberPadding = 3
     static let defaultDateFormat = "yyyy-MM-dd"
@@ -50,6 +53,7 @@ final class AppSettings {
         static let historyRetentionDays = "historyRetentionDays"
         static let pipeline = "pipeline"
         static let duplicateOptions = "duplicateOptions"
+        static let selectionRules = "selectionRules"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -69,6 +73,8 @@ final class AppSettings {
         pipeline = Self.load(Pipeline.self, from: defaults, key: Keys.pipeline)
         duplicateOptions = (Self.load(DuplicateScanOptions.self, from: defaults, key: Keys.duplicateOptions)
             ?? DuplicateScanOptions()).clamped()
+        let keepRules = (Self.load([SelectionRule].self, from: defaults, key: Keys.selectionRules) ?? []).filter(\.isUsable)
+        selectionRules = keepRules.isEmpty ? Self.defaultSelectionRules : keepRules
     }
 
     /// A date format that can go in a filename: not empty, no "/" or ":" (the same rule as templates).
@@ -85,6 +91,7 @@ final class AppSettings {
         defaultSort = .naturalName
         historyRetentionDays = Self.defaultHistoryRetentionDays
         duplicateOptions = DuplicateScanOptions()
+        selectionRules = Self.defaultSelectionRules
     }
 
     private func save<Value: Encodable>(_ value: Value, as key: String) {
@@ -94,5 +101,16 @@ final class AppSettings {
     /// A stored value that no longer decodes (an older format) falls back to the default.
     private static func load<Value: Decodable>(_ type: Value.Type, from defaults: UserDefaults, key: String) -> Value? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+}
+
+extension SelectionRule {
+    /// A stored rule that can decide something: folder rules need a folder, pattern rules a pattern.
+    var isUsable: Bool {
+        switch self {
+        case .keepInFolders(let folders): !folders.filter { !$0.isEmpty }.isEmpty
+        case .keepMatching(let pattern): !pattern.isEmpty
+        default: true
+        }
     }
 }
