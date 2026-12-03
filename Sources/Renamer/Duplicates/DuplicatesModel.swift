@@ -191,12 +191,8 @@ final class DuplicatesModel {
             // Choose again, so the file now marked "keep" is never left chosen for removal. Other
             // groups get nothing new chosen; only the file they now keep is taken off, unless an
             // identical group chose it (it is a copy, whatever it is like elsewhere).
-            applyRules(to: nil)
-            let groups = result?.groups ?? []
-            let copies = groups.filter { $0.kind == .identical }.reduce(into: Set<URL>()) {
-                $0.formUnion(Selection.toRemove(in: $1, rules: rules))
-            }
-            for group in groups where group.kind != .identical {
+            let copies = applyRules(to: nil)
+            for group in result?.groups ?? [] where group.kind != .identical {
                 let kept = keeper(of: group)
                 if !copies.contains(kept) { selected.remove(kept) }
             }
@@ -214,12 +210,18 @@ final class DuplicatesModel {
 
     /// Selects every file but the keeper: in one group, or (nil) in every identical group. Groups of
     /// likely-related files are never selected automatically, only when the user applies a rule to one.
-    func applyRules(to group: DuplicateGroup?) {
+    /// Returns the files it chose.
+    @discardableResult
+    func applyRules(to group: DuplicateGroup?) -> Set<URL> {
         let groups = group.map { [$0] } ?? (result?.groups ?? []).filter { $0.kind == .identical }
+        var chosen = Set<URL>()
         for group in groups {
+            let remove = Selection.toRemove(in: group, rules: rules)
             selected.subtract(group.files.map(\.url))
-            selected.formUnion(Selection.toRemove(in: group, rules: rules))
+            selected.formUnion(remove)
+            chosen.formUnion(remove)
         }
+        return chosen
     }
 
     /// Swaps selected and unselected files in a group, never ending with all of them selected.
@@ -291,11 +293,9 @@ final class DuplicatesModel {
         for group in groups where group.kind == .identical { keepers[group.id] = keeper(of: group) }
         let report = DuplicateReport(groups: groups, chosen: selected, keepers: keepers)
         let protected = settings.protectedPaths
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<Void, UserFileError> in
-            let data = format == .csv ? Data(report.csv().utf8) : report.json()
-            return Result { () throws(UserFileError) in try UserFiles.write(data, to: url, protected: protected) }
-        }.value
-        try result.get()
+        try await offMain { () throws(UserFileError) in
+            try UserFiles.write(format == .csv ? Data(report.csv().utf8) : report.json(), to: url, protected: protected)
+        }
     }
 }
 

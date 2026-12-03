@@ -85,10 +85,8 @@ private struct SavePresetSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
 
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var replaces: RenamePreset? {
-        model.presets.first { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
-    }
+    private var validName: String? { PresetCodec.validName(name) }
+    private var replaces: RenamePreset? { validName.flatMap(model.preset(named:)) }
 
     var body: some View {
         // Checked once per pass: it encodes and checks every step.
@@ -112,7 +110,7 @@ private struct SavePresetSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(replaces == nil ? "Save" : "Replace", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!(1...PresetCodec.maximumName).contains(trimmed.count) || problem != nil)
+                    .disabled(validName == nil || problem != nil)
             }
         }
         .padding(20)

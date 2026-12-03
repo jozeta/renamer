@@ -46,9 +46,7 @@ public struct DuplicateReport: Sendable {
     }
 
     private static func date(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: date)
+        date.formatted(.iso8601) // a reused format, not a new formatter per date
     }
 
     // MARK: JSON

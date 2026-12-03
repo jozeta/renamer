@@ -118,3 +118,14 @@ extension InsertPosition {
         }
     }
 }
+
+/// The ranges the step editor offers, and the only values a saved or imported preset may hold.
+public enum StepLimits {
+    /// A character position, counted from 0.
+    public static let position = 0...1_000
+    /// A number of characters to remove.
+    public static let length = 1...1_000
+    public static let start = -1_000_000...1_000_000
+    public static let increment = -1_000...1_000
+    public static let padding = 1...10
+}

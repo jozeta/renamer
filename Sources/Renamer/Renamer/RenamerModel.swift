@@ -53,9 +53,9 @@ final class RenamerModel {
     /// Pipeline output before validation, kept to re-check a selection on its own.
     private var unvalidated: [RenameProposal] = []
     private var task: Task<Void, Never>?
-    /// The computation in flight. Cancelling a task doesn't stop work already handed to a detached
-    /// one, so a new request waits for it instead of running alongside it.
-    private var computing: Task<Void, Never>?
+    /// The computation in flight. A new request cancels it (the pipeline stops between files and
+    /// inside a long regex search) and waits for it to end, so two never run side by side.
+    private var computing: Task<([RenameProposal], [RenameProposal]), Never>?
     /// How many previews are computing at once (for tests: never more than one).
     let previewGauge = ConcurrencyGauge()
     private var generation = 0
@@ -129,6 +129,7 @@ final class RenamerModel {
 
     private func schedule(after delay: Duration) {
         task?.cancel()
+        computing?.cancel() // its result would be thrown away
         generation += 1
         let current = generation
         let cache = metadata
@@ -145,19 +146,24 @@ final class RenamerModel {
                 if Task.isCancelled { return }
             }
             // One computation at a time; only the newest request runs once it is done.
-            while let inFlight = self?.computing { await inFlight.value }
+            // The waiter clears a finished computation itself: awaiting a finished task doesn't give
+            // up the main actor, so waiting for its owner to clear it would spin forever.
+            while let inFlight = self?.computing {
+                _ = await inFlight.value
+                if self?.computing == inFlight { self?.computing = nil }
+            }
             guard let self, !Task.isCancelled, self.generation == current else { return }
             let gauge = previewGauge
             let work = Task.detached(priority: .userInitiated) {
                 gauge.enter()
                 defer { gauge.leave() }
                 let raw = PipelineEngine.apply(inputs.pipeline, to: inputs.items, context: inputs.context)
+                if Task.isCancelled { return (raw, raw) }
                 return (raw, Validator.validate(raw, protected: inputs.protected))
             }
-            let finished = Task { _ = await work.value }
-            computing = finished
+            computing = work
             let (raw, validated) = await work.value
-            if computing == finished { computing = nil }
+            if computing == work { computing = nil }
             guard generation == current else { return }
             self.unvalidated = raw
             self.proposals = validated

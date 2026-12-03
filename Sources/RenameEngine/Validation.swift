@@ -39,6 +39,8 @@ public enum Validator {
         let folders = locations.map(\.folder)
         let sourceKeys = proposals.indices.map { key(folders[$0], proposals[$0].item.name) }
         let targetKeys = proposals.indices.map { key(folders[$0], proposals[$0].newName) }
+        // Protection depends only on the proposal and its folder, so it is checked once, not per pass.
+        let rules = protectionRules(proposals, resolvedFolders: locations.map(\.resolved), protected: protected)
         var rejectedSomething = true
         while rejectedSomething {
             rejectedSomething = false
@@ -53,8 +55,7 @@ public enum Validator {
                 let proposal = results[index]
                 let targetKey = targetKeys[index]
                 let taken = existingKeys(in: folders[index]).contains(targetKey) && !changingSources.contains(targetKey)
-                let rule = protectionProblem(proposal, resolvedFolder: locations[index].resolved, protected: protected)
-                let problem = problem(for: proposal, protectedBy: rule, nested: nested,
+                let problem = problem(for: proposal, protectedBy: rules[index], nested: nested,
                                       sameTarget: (targetCounts[targetKey] ?? []).filter { $0 != proposal.item.name },
                                       taken: taken || staying.contains(targetKey))
                 if let problem {
@@ -108,6 +109,15 @@ public enum Validator {
             let location = (folder: folder(of: proposal), resolved: ProtectedPaths.resolvedFolder(of: proposal.item.url))
             located[parent] = location
             return location
+        }
+    }
+
+    /// The protection rule against each proposal still to be checked (nil for the rest).
+    private static func protectionRules(_ proposals: [RenameProposal], resolvedFolders: [String],
+                                        protected: ProtectedPaths) -> [PathRule?] {
+        proposals.indices.map { index in
+            proposals[index].status == .ok
+                ? protectionProblem(proposals[index], resolvedFolder: resolvedFolders[index], protected: protected) : nil
         }
     }
 

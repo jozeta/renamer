@@ -35,22 +35,19 @@ public struct ScoringConfiguration: Codable, Sendable, Equatable {
     public init(from decoder: any Decoder) throws {
         self.init()
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T {
-            try container.decodeIfPresent(T.self, forKey: key) ?? fallback
-        }
-        sameName = try value(.sameName, sameName)
-        similarName = try value(.similarName, similarName)
-        sameSize = try value(.sameSize, sameSize)
-        similarSize = try value(.similarSize, similarSize)
-        sameType = try value(.sameType, sameType)
-        sameDates = try value(.sameDates, sameDates)
-        sameImageSize = try value(.sameImageSize, sameImageSize)
-        sameCapture = try value(.sameCapture, sameCapture)
-        minimumScore = try value(.minimumScore, minimumScore)
-        dateTolerance = try value(.dateTolerance, dateTolerance)
-        nameThreshold = try value(.nameThreshold, nameThreshold)
-        imageDistance = try value(.imageDistance, imageDistance)
-        visualBase = try value(.visualBase, visualBase)
+        sameName = try container.decode(.sameName, or: sameName)
+        similarName = try container.decode(.similarName, or: similarName)
+        sameSize = try container.decode(.sameSize, or: sameSize)
+        similarSize = try container.decode(.similarSize, or: similarSize)
+        sameType = try container.decode(.sameType, or: sameType)
+        sameDates = try container.decode(.sameDates, or: sameDates)
+        sameImageSize = try container.decode(.sameImageSize, or: sameImageSize)
+        sameCapture = try container.decode(.sameCapture, or: sameCapture)
+        minimumScore = try container.decode(.minimumScore, or: minimumScore)
+        dateTolerance = try container.decode(.dateTolerance, or: dateTolerance)
+        nameThreshold = try container.decode(.nameThreshold, or: nameThreshold)
+        imageDistance = try container.decode(.imageDistance, or: imageDistance)
+        visualBase = try container.decode(.visualBase, or: visualBase)
     }
 }
 
@@ -76,5 +73,12 @@ public enum ScoreCategory: String, Sendable, CaseIterable {
         case .possible: "Possible"
         case .low: "Low"
         }
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// The value for `key`, or `fallback` when settings saved by an earlier version don't have it.
+    func decode<T: Decodable>(_ key: Key, or fallback: T) throws -> T {
+        try decodeIfPresent(T.self, forKey: key) ?? fallback
     }
 }

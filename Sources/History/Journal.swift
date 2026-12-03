@@ -115,6 +115,10 @@ public struct Journal: Codable, Sendable, Equatable, Identifiable {
     /// changed nothing that needs fixing.
     public var needsAttention: Bool { state == .failed && !kind.isRemoval }
 
+    /// A rename or undo cut off in the middle: recovery rolls it back or finishes it. Removals and
+    /// restores are never recovered (their journal already says what went where).
+    public var needsRecovery: Bool { state == .running && !kind.isRemoval }
+
     public let id: UUID
     public let created: Date
     public var kind: Kind
@@ -160,18 +164,18 @@ public struct Journal: Codable, Sendable, Equatable, Identifiable {
 public extension Journal {
     /// Files this removal or restore actually handled: trashed, deleted or put back.
     var completedRemovals: Int {
-        (removals ?? []).filter { entry in
+        (removals ?? []).count { entry in
             switch kind {
             case .trash: entry.trashed != nil
             case .permanentDelete: entry.removed
             case .restore: entry.restored
             case .rename, .undo: false
             }
-        }.count
+        }
     }
 
     /// Files of this trash operation that are back where they were.
-    var restoredCount: Int { (removals ?? []).filter(\.restored).count }
+    var restoredCount: Int { (removals ?? []).count(where: \.restored) }
 
     /// The trash journal with every file one of `restores` put back marked as restored, also from a
     /// restore that stopped half way (its progress lists the files that went back).

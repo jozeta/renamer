@@ -35,9 +35,9 @@ public final class HistoryStore: Sendable {
     /// Every readable journal, newest first.
     public func all() -> [Journal] { load().journals }
 
-    /// Operations that started and never finished: the app stopped in the middle.
+    /// Renames that started and never finished: the app stopped in the middle.
     public func unfinished() -> [Journal] {
-        all().filter { $0.state == .running }
+        all().filter(\.needsRecovery)
     }
 
     /// Deletes finished journals older than `days`. Unfinished renames (recovery needs them) and failed
@@ -48,8 +48,7 @@ public final class HistoryStore: Sendable {
         let journals = all()
         let undone = Set(journals.filter { $0.state == .done }.compactMap(\.undoOf))
         func isKept(_ journal: Journal) -> Bool {
-            if journal.kind.isRemoval { return false }
-            return journal.state == .running || (journal.needsAttention && !undone.contains(journal.id))
+            journal.needsRecovery || (journal.needsAttention && !undone.contains(journal.id))
         }
         for journal in journals where journal.created < cutoff && !isKept(journal) {
             try? FileManager.default.removeItem(at: JournalReader.journalURL(id: journal.id, in: directory))

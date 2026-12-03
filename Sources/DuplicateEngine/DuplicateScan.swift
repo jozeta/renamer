@@ -22,18 +22,15 @@ public struct DuplicateScanOptions: Codable, Sendable, Equatable {
     public init(from decoder: any Decoder) throws {
         self.init()
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T {
-            try container.decodeIfPresent(T.self, forKey: key) ?? fallback
-        }
-        algorithm = try value(.algorithm, algorithm)
-        findExact = try value(.findExact, findExact)
-        findSimilarNames = try value(.findSimilarNames, findSimilarNames)
-        minimumSize = try value(.minimumSize, minimumSize)
-        includeEmptyFiles = try value(.includeEmptyFiles, includeEmptyFiles)
-        concurrency = try value(.concurrency, concurrency)
-        scoring = try value(.scoring, scoring)
-        findSimilarImages = try value(.findSimilarImages, findSimilarImages)
-        imageAlgorithm = try value(.imageAlgorithm, imageAlgorithm)
+        algorithm = try container.decode(.algorithm, or: algorithm)
+        findExact = try container.decode(.findExact, or: findExact)
+        findSimilarNames = try container.decode(.findSimilarNames, or: findSimilarNames)
+        minimumSize = try container.decode(.minimumSize, or: minimumSize)
+        includeEmptyFiles = try container.decode(.includeEmptyFiles, or: includeEmptyFiles)
+        concurrency = try container.decode(.concurrency, or: concurrency)
+        scoring = try container.decode(.scoring, or: scoring)
+        findSimilarImages = try container.decode(.findSimilarImages, or: findSimilarImages)
+        imageAlgorithm = try container.decode(.imageAlgorithm, or: imageAlgorithm)
     }
 }
 
@@ -129,6 +126,7 @@ public struct DuplicateScan: Sendable {
         let byURL = Dictionary(files.map { ($0.url, $0) }) { first, _ in first }
         var visual: [PairScore] = []
         var warnings: [String] = []
+        var knownMetadata: [URL: ImageMetadata?] = [:]
         if options.findSimilarImages {
             send(.stage(.comparingImages))
             let matcher = VisualMatcher(algorithm: options.imageAlgorithm, configuration: options.scoring, cache: cache,
@@ -137,6 +135,7 @@ public struct DuplicateScan: Sendable {
             visual = found.pairs
             issues += found.issues
             warnings += found.warnings
+            knownMetadata = found.metadata
         }
 
         var related: [PairScore] = []
@@ -147,7 +146,8 @@ public struct DuplicateScan: Sendable {
             warnings += blockWarnings
             // A pair that looks alike is shown once, as visually similar (its names are in its evidence).
             let alike = Set(visual.flatMap { [Self.key($0.first, $0.second), Self.key($0.second, $0.first)] })
-            related = try score(pairs, of: named).filter { !alike.contains(Self.key($0.first, $0.second)) }
+            let notAlike = pairs.filter { !alike.contains(Self.key(named[$0.first].url, named[$0.second].url)) }
+            related = try score(notAlike, of: named, metadata: knownMetadata)
         }
         send(.stage(.grouping))
         groups += Grouping.groups(visual, kind: .visuallySimilar, items: byURL, identical: identical)
@@ -161,9 +161,10 @@ public struct DuplicateScan: Sendable {
 
     private static func key(_ lhs: URL, _ rhs: URL) -> String { lhs.path + "\u{0}" + rhs.path }
 
-    private func score(_ pairs: [CandidatePair], of files: [FileItem]) throws -> [PairScore] {
+    /// `known` holds image details read already (by the image comparison).
+    private func score(_ pairs: [CandidatePair], of files: [FileItem], metadata known: [URL: ImageMetadata?]) throws -> [PairScore] {
         let scorer = MatchScorer(options.scoring)
-        var metadata: [URL: ImageMetadata?] = [:]
+        var metadata = known
         func imageMetadata(_ url: URL, _ item: FileItem) -> ImageMetadata? {
             if let known = metadata[url] { return known }
             let isImage = item.contentType?.conforms(to: .image) ?? false

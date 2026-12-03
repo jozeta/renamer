@@ -16,6 +16,12 @@ public enum UserFileError: Error, Equatable, Sendable {
     }
 }
 
+/// Runs file work off the main actor and passes its typed error back. (A detached task alone loses
+/// the error's type, so the work is wrapped in a `Result` for the trip.)
+public func offMain<T: Sendable, E: Error>(_ work: @escaping @Sendable () throws(E) -> T) async throws(E) -> T {
+    try await Task.detached(priority: .userInitiated) { () -> Result<T, E> in Result(catching: work) }.value.get()
+}
+
 /// Files the user picks in an open or save panel: presets to import, presets and reports to save.
 public enum UserFiles {
     /// The file's contents. One larger than `maximumSize` is refused before anything is read.

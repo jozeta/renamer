@@ -28,6 +28,8 @@ public struct VisualResult: Sendable {
     public let issues: [ScanIssue]
     /// What was limited, such as images with more look-alikes than `neighbours`.
     public var warnings: [String] = []
+    /// The image details read for scoring, so later stages don't read them again.
+    public var metadata: [URL: ImageMetadata?] = [:]
 }
 
 /// Finds images that show the same picture (resized, recompressed, rotated by EXIF) by perceptual
@@ -58,16 +60,7 @@ public struct VisualMatcher: Sendable {
     /// placeholders are never read. Throws `CancellationError` when cancelled.
     public func pairs(_ items: [FileItem], identical: [DuplicateGroup] = [],
                       progress: @escaping @Sendable (HashProgress) -> Void) async throws -> VisualResult {
-        let order = Dictionary(items.enumerated().map { ($1.url, $0) }) { first, _ in first }
-        var copies = Set<URL>()
-        for group in identical {
-            let members = group.files.sorted { (order[$0.url] ?? .max) < (order[$1.url] ?? .max) }
-            copies.formUnion(members.dropFirst().map(\.url))
-        }
-        let images = items.filter { item in
-            !item.isDirectory && !item.isCloudPlaceholder && item.size > 0 && !copies.contains(item.url)
-                && (item.contentType.map { $0.conforms(to: .image) && reader.canRead($0) } ?? false)
-        }
+        let images = comparable(items, identical: identical)
         let (hashes, issues) = try await hash(images, progress: progress)
 
         var tree = BKTree<Int>()
@@ -80,22 +73,33 @@ public struct VisualMatcher: Sendable {
             metadata[url] = value
             return value
         }
+        // Each image's copy stem once (regular expressions), not once per pair it is in.
+        var stems: [Int: String] = [:]
+        func stem(_ index: Int) -> String {
+            if let known = stems[index] { return known }
+            let value = NameNormalizer.copyStem(images[index].name)
+            stems[index] = value
+            return value
+        }
         var pairs: [PairScore] = []
-        var paired = Set<[Int]>()
+        var paired = Set<UInt64>()
         var crowded = 0
         for (index, hash) in hashed {
             try Task.checkCancellation()
             let alike = tree.within(configuration.imageDistance, of: hash).filter { $0.value != index }
             if alike.count > neighbours { crowded += 1 }
             let nearest = alike.sorted { ($0.distance, $0.value) < ($1.distance, $1.value) }.prefix(neighbours)
-            for match in nearest where paired.insert([min(index, match.value), max(index, match.value)]).inserted {
+            for match in nearest {
                 let (first, second) = (min(index, match.value), max(index, match.value))
-                if let pair = score(images[first], images[second], distance: match.distance, metadata: details) {
-                    pairs.append(pair)
+                guard paired.insert(UInt64(first) << 32 | UInt64(second)).inserted else { continue }
+                let found = autoreleasepool {
+                    score(images[first], images[second], distance: match.distance,
+                          stems: MatchScorer.Stems(stem(first), stem(second)), metadata: details)
                 }
+                if let found { pairs.append(found) }
             }
         }
-        var result = VisualResult(pairs: pairs, issues: issues)
+        var result = VisualResult(pairs: pairs, issues: issues, metadata: metadata)
         if crowded > 0 {
             result.warnings = ["\(crowded) images look like more than \(neighbours) others; each was compared only with the "
                                + "\(neighbours) most alike."]
@@ -103,9 +107,25 @@ public struct VisualMatcher: Sendable {
         return result
     }
 
+    /// The images worth hashing: readable, on disk, not empty, and of each identical group only the
+    /// file found first.
+    private func comparable(_ items: [FileItem], identical: [DuplicateGroup]) -> [FileItem] {
+        let order = Dictionary(items.enumerated().map { ($1.url, $0) }) { first, _ in first }
+        var copies = Set<URL>()
+        for group in identical {
+            let members = group.files.sorted { (order[$0.url] ?? .max) < (order[$1.url] ?? .max) }
+            copies.formUnion(members.dropFirst().map(\.url))
+        }
+        return items.filter { item in
+            !item.isDirectory && !item.isCloudPlaceholder && item.size > 0 && !copies.contains(item.url)
+                && (item.contentType.map { $0.conforms(to: .image) && reader.canRead($0) } ?? false)
+        }
+    }
+
     /// The visual base less one point per differing bit, plus the name and details points of
     /// `MatchScorer` scaled into what is left below 99. The evidence adds up to the score.
-    func score(_ lhs: FileItem, _ rhs: FileItem, distance: Int, metadata: (URL) -> ImageMetadata?) -> PairScore? {
+    func score(_ lhs: FileItem, _ rhs: FileItem, distance: Int, stems: MatchScorer.Stems,
+               metadata: (URL) -> ImageMetadata?) -> PairScore? {
         let base = min(configuration.visualBase, 98) - distance
         var evidence = [Evidence(criterion: "Image content",
                                  observed: "\(algorithm.title): \(distance) of 64 bits differ", contribution: base)]
@@ -118,7 +138,7 @@ public struct VisualMatcher: Sendable {
         }
         var relaxed = configuration
         relaxed.minimumScore = 0
-        if let related = MatchScorer(relaxed).score(lhs, rhs, metadata: metadata), related.score > 0 {
+        if let related = MatchScorer(relaxed).score(lhs, rhs, stems: stems, metadata: metadata), related.score > 0 {
             let bonus = Int((Double(99 - base) * Double(related.score) / 99).rounded())
             if bonus > 0 {
                 evidence.append(Evidence(criterion: "Name and details",
@@ -149,7 +169,8 @@ public struct VisualMatcher: Sendable {
                 guard next < items.count else { return }
                 let item = items[next]
                 next += 1
-                group.addTask { try hashOne(item) }
+                // Foundation and ImageIO temporaries are freed per image, not when the thread ends.
+                group.addTask { try autoreleasepool { try hashOne(item) } }
             }
             for _ in 0..<concurrency { addNext() }
             while let outcome = try await group.next() {

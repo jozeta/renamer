@@ -47,6 +47,20 @@ final class PipelineTests: XCTestCase {
         }
     }
 
+    /// A preview that a newer one replaces stops between files and inside a long search.
+    func testACancelledPreviewStopsAtOnce() async throws {
+        let files = try items((0..<20).map { "\(String(repeating: "a", count: 40))\($0)-.txt" })
+        let pipeline = Pipeline(steps: [step(.regex(RegexOptions(pattern: #"^(\w+\s?)*$"#, replacement: "x")))])
+        let context = context
+        let work = Task.detached { PipelineEngine.apply(pipeline, to: files, context: context) }
+        try await Task.sleep(for: .milliseconds(50))
+        let start = Date()
+        work.cancel()
+        let proposals = await work.value
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.2)
+        XCTAssertEqual(proposals.map(\.status), Array(repeating: .error("Cancelled"), count: 20))
+    }
+
     func testTheSpecExamplePipeline() throws {
         var number = NumberOptions()
         number.padding = 3

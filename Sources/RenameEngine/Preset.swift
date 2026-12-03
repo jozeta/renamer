@@ -90,10 +90,15 @@ public enum PresetCodec {
         }
     }
 
+    /// The name without surrounding spaces, or nil when that is empty or longer than `maximumName`.
+    public static func validName(_ raw: String) -> String? {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (1...maximumName).contains(name.count) ? name : nil
+    }
+
     /// The preset in `file` with new ids, once its name and every step are within the limits.
     private static func checked(_ file: File) throws(PresetError) -> RenamePreset {
-        let name = file.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...maximumName).contains(name.count) else { throw .badName }
+        guard let name = validName(file.name) else { throw .badName }
         guard file.pipeline.steps.count <= maximumSteps else { throw .tooManySteps }
         for (index, step) in file.pipeline.steps.enumerated() {
             if let reason = problem(with: step) { throw .badStep(index + 1, reason) }
@@ -112,19 +117,22 @@ public enum PresetCodec {
         }
     }
 
-    /// Why a step can't be used, with the same limits as the step editor; nil when it can.
+    /// Why a step can't be used, with the step editor's limits (`StepLimits`); nil when it can.
     static func problem(with step: RenameStep) -> String? {
-        let count = 0...1_000
         switch step.kind {
         case let .removeRange(from, length):
-            guard count.contains(from), (1...1_000).contains(length) else { return "the characters to remove are out of range." }
+            guard StepLimits.position.contains(from), StepLimits.length.contains(length) else {
+                return "the characters to remove are out of range."
+            }
         case let .removeFirst(length), let .removeLast(length):
-            guard (1...1_000).contains(length) else { return "the number of characters is out of range (1–1000)." }
+            guard StepLimits.length.contains(length) else {
+                return "the number of characters is out of range (\(StepLimits.length.lowerBound)–\(StepLimits.length.upperBound))."
+            }
         case let .insert(_, position):
-            if case let .index(index) = position, !count.contains(index) { return "the position is out of range." }
+            if case let .index(index) = position, !StepLimits.position.contains(index) { return "the position is out of range." }
         case let .number(options):
-            guard (-1_000_000...1_000_000).contains(options.start), (-1_000...1_000).contains(options.increment),
-                  (1...10).contains(options.padding) else { return "the numbering is out of range." }
+            guard StepLimits.start.contains(options.start), StepLimits.increment.contains(options.increment),
+                  StepLimits.padding.contains(options.padding) else { return "the numbering is out of range." }
         case let .regex(options), let .regexExtract(options):
             if !options.pattern.isEmpty, let error = RegexStep.validate(options) { return error.message }
         default: break

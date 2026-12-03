@@ -52,7 +52,7 @@ public struct ProtectedPaths: Sendable {
     /// The same as `protection(for:)` for an item called `name` in a folder resolved with
     /// `resolvedFolder(of:)`. A batch resolves each folder once instead of once per item.
     public func protection(forName name: String, inResolvedFolder folder: String) -> PathRule? {
-        protection(components: Self.components(of: folder == "/" ? "/" + name : folder + "/" + name))
+        protection(components: Self.components(of: Self.join(folder, name)))
     }
 
     /// The folder an item is in, with symlinks resolved: what `protection(forName:inResolvedFolder:)` takes.
@@ -98,8 +98,11 @@ public struct ProtectedPaths: Sendable {
         let path = url.standardizedFileURL.path
         guard path != "/" else { return path }
         let parent = resolvedFolder(of: url)
-        let name = (path as NSString).lastPathComponent
-        return parent == "/" ? "/" + name : parent + "/" + name
+        return join(parent, (path as NSString).lastPathComponent)
+    }
+
+    private static func join(_ folder: String, _ name: String) -> String {
+        folder == "/" ? "/" + name : folder + "/" + name
     }
 
     /// The real path with every symlink resolved where it exists, and the /var, /tmp and /etc aliases

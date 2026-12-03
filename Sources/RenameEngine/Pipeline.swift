@@ -75,33 +75,58 @@ public enum PipelineEngine {
         if let problem = firstProblem(in: steps, all: pipeline.steps) {
             return items.map { RenameProposal(item: $0, newName: $0.name, status: .error(problem)) }
         }
-        let templates = parsedTemplates(steps)
-        let regexes = preparedRegexes(steps)
         let (globalIndex, folderIndex) = positions(of: items, pipeline: pipeline, context: context)
+        let run = Run(steps: steps, numbers: Dictionary(uniqueKeysWithValues: pipeline.steps.enumerated().map { ($1.id, $0 + 1) }),
+                      templates: parsedTemplates(steps), regexes: preparedRegexes(steps), context: context)
 
-        // A regex that ran too long on one name stops the whole preview, like a step that can't run.
-        var stopped: String?
-        let proposals = items.indices.map { index in
-            let item = items[index]
+        var proposals: [RenameProposal] = []
+        proposals.reserveCapacity(items.count)
+        for index in items.indices {
+            // A newer preview replaces this one (its result is thrown away).
+            if Task.isCancelled { return stopped(items, "Cancelled") }
+            do throws(StepStop) {
+                proposals.append(try run.propose(items[index], counter: globalIndex[index] + 1, folderIndex: folderIndex[index]))
+            } catch {
+                // A regex that ran too long on one name stops the whole preview, like a step that can't run.
+                return stopped(items, Task.isCancelled ? "Cancelled" : error.message)
+            }
+        }
+        return proposals
+    }
+
+    private static func stopped(_ items: [FileItem], _ message: String) -> [RenameProposal] {
+        items.map { RenameProposal(item: $0, newName: $0.name, status: .error(message)) }
+    }
+
+    /// Why a step stopped the whole preview, in words for the user.
+    private struct StepStop: Error { let message: String }
+
+    /// What every file's run through the steps shares.
+    private struct Run {
+        let steps: [RenameStep]
+        /// Each step's number as the user sees it (counting disabled steps).
+        let numbers: [UUID: Int]
+        let templates: [UUID: Template]
+        let regexes: [UUID: RegexStep.Prepared]
+        let context: RenameContext
+
+        func propose(_ item: FileItem, counter: Int, folderIndex: Int) throws(StepStop) -> RenameProposal {
             var warnings: [String] = []
             var parts = item.isDirectory ? NameParts(stem: item.name, ext: "") : item.nameParts(context.extensionPolicy)
-
-            for step in steps where stopped == nil {
+            for step in steps {
                 let current: String = switch step.target {
                 case .name: parts.stem
                 case .ext: parts.ext
                 case .filename: parts.filename
                 }
-                let input = StepInput(values: TokenValues(item: item, stem: parts.stem, counter: globalIndex[index] + 1),
+                let input = StepInput(values: TokenValues(item: item, stem: parts.stem, counter: counter),
                                       templates: templates, regexes: regexes, context: context,
-                                      numberIndex: { $0.resetPerFolder ? folderIndex[index] : globalIndex[index] })
+                                      numberIndex: { $0.resetPerFolder ? folderIndex : counter - 1 })
                 let changed: String
                 do throws(RegexError) {
-                    changed = try run(step, on: current, input, warnings: &warnings)
+                    changed = try PipelineEngine.run(step, on: current, input, warnings: &warnings)
                 } catch {
-                    let position = (pipeline.steps.firstIndex { $0.id == step.id } ?? 0) + 1
-                    stopped = "Step \(position), on “\(item.name)”: \(error.message)"
-                    break
+                    throw StepStop(message: "Step \(numbers[step.id] ?? 0), on “\(item.name)”: \(error.message)")
                 }
                 switch step.target {
                 case .name: parts = NameParts(stem: changed, ext: parts.ext)
@@ -111,14 +136,11 @@ public enum PipelineEngine {
                         : NameParts.split(changed, policy: context.extensionPolicy)
                 }
             }
-
             let newName = parts.filename
             let unchanged = Array(newName.unicodeScalars) == Array(item.name.unicodeScalars)
             return RenameProposal(item: item, newName: newName, status: unchanged ? .unchanged : .ok,
                                   warnings: Array(Set(warnings)).sorted())
         }
-        if let stopped { return items.map { RenameProposal(item: $0, newName: $0.name, status: .error(stopped)) } }
-        return proposals
     }
 
     // MARK: Steps

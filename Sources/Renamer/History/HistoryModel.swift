@@ -44,7 +44,7 @@ final class HistoryModel {
         // Trash journals learn which files came back, also from a restore that stopped half way.
         let restores = all.filter { $0.kind == .restore }
         journals = restores.isEmpty ? all : all.map { $0.mergingRestores(restores) }
-        unfinished = all.filter { $0.state == .running && !$0.kind.isRemoval && $0.created < launched }
+        unfinished = all.filter { $0.needsRecovery && $0.created < launched }
         unreadableCount = problems
     }
 

@@ -112,12 +112,12 @@ struct StepEditor: View {
             occurrencePicker(occurrence) { .removeText(text, occurrence: $0, caseSensitive: caseSensitive) }
             Toggle("Match case", isOn: bind(caseSensitive) { .removeText(text, occurrence: occurrence, caseSensitive: $0) })
         case let .removeRange(from, count):
-            Stepper("From position \(from + 1)", value: bind(from) { .removeRange(from: $0, count: count) }, in: 0...1_000)
-            Stepper("Remove \(count) characters", value: bind(count) { .removeRange(from: from, count: $0) }, in: 1...1_000)
+            Stepper("From position \(from + 1)", value: bind(from) { .removeRange(from: $0, count: count) }, in: StepLimits.position)
+            Stepper("Remove \(count) characters", value: bind(count) { .removeRange(from: from, count: $0) }, in: StepLimits.length)
         case let .removeFirst(count):
-            Stepper("Remove first \(count) characters", value: bind(count) { .removeFirst($0) }, in: 1...1_000)
+            Stepper("Remove first \(count) characters", value: bind(count) { .removeFirst($0) }, in: StepLimits.length)
         case let .removeLast(count):
-            Stepper("Remove last \(count) characters", value: bind(count) { .removeLast($0) }, in: 1...1_000)
+            Stepper("Remove last \(count) characters", value: bind(count) { .removeLast($0) }, in: StepLimits.length)
         case let .changeCase(style):
             Picker("Case", selection: bind(style) { .changeCase($0) }) {
                 ForEach(CaseStyle.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -185,7 +185,8 @@ private struct InsertPositionEditor: View {
         }
         switch position {
         case let .index(index):
-            Stepper("Before character \(index + 1)", value: Binding(get: { index }, set: { position = .index($0) }), in: 0...1_000)
+            Stepper("Before character \(index + 1)", value: Binding(get: { index }, set: { position = .index($0) }),
+                    in: StepLimits.position)
         case let .afterText(text):
             TextField("After", text: Binding(get: { text }, set: { position = .afterText($0) }))
         case let .beforeText(text):
@@ -236,9 +237,9 @@ private struct NumberEditor: View {
     @Binding var options: NumberOptions
 
     var body: some View {
-        Stepper("Start at \(options.start)", value: $options.start, in: -1_000_000...1_000_000)
-        Stepper("Step \(options.increment)", value: $options.increment, in: -1_000...1_000)
-        Stepper("Digits: \(options.padding) (\(options.text(at: 0)))", value: $options.padding, in: 1...10)
+        Stepper("Start at \(options.start)", value: $options.start, in: StepLimits.start)
+        Stepper("Step \(options.increment)", value: $options.increment, in: StepLimits.increment)
+        Stepper("Digits: \(options.padding) (\(options.text(at: 0)))", value: $options.padding, in: StepLimits.padding)
         Picker("Position", selection: $options.position) {
             Text("After the name").tag(NumberPosition.suffix)
             Text("Before the name").tag(NumberPosition.prefix)

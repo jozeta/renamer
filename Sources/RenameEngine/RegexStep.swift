@@ -48,9 +48,7 @@ public enum RegexStep {
 
     public static func validate(_ options: RegexOptions) -> RegexError? {
         do throws(RegexError) {
-            let compiled = try Compiled(options)
-            _ = try compiled.template(options.replacement)
-            if let group = options.group { _ = try compiled.groupIndex(group) }
+            _ = try Prepared(options)
             return nil
         } catch {
             return error
@@ -137,7 +135,8 @@ public enum RegexStep {
             regex.enumerateMatches(in: text, options: [.reportProgress],
                                    range: NSRange(location: 0, length: (text as NSString).length)) { match, _, stop in
                 if let match { found.append(match) }
-                if clock.now > deadline {
+                // Also stops when the preview is replaced; the caller tells that apart by Task.isCancelled.
+                if clock.now > deadline || Task.isCancelled {
                     tooSlow = true
                     stop.pointee = true
                 }
