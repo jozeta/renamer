@@ -1,0 +1,120 @@
+import Foundation
+
+/// A saved rename pipeline with a name.
+public struct RenamePreset: Codable, Sendable, Equatable, Identifiable {
+    public var id: UUID
+    public var name: String
+    public var pipeline: Pipeline
+
+    public init(id: UUID = UUID(), name: String, pipeline: Pipeline) {
+        self.id = id
+        self.name = name
+        self.pipeline = pipeline
+    }
+}
+
+public enum PresetError: Error, Equatable, Sendable {
+    case tooLarge
+    case notAPreset
+    case newerVersion
+    case damaged
+    case badName
+    case tooManySteps
+    case textTooLong
+    /// A step (numbered from 1) that can't be used, and why.
+    case badStep(Int, String)
+
+    public var message: String {
+        switch self {
+        case .tooLarge: "The file is too large to be a preset (at most 1 MB)."
+        case .notAPreset: "This file isn't a renamer preset."
+        case .newerVersion: "This preset was made by a newer version of renamer."
+        case .damaged: "The preset is damaged and can't be read."
+        case .badName: "A preset needs a name of 1 to \(PresetCodec.maximumName) characters."
+        case .tooManySteps: "A preset can have at most \(PresetCodec.maximumSteps) steps."
+        case .textTooLong: "A text in the preset is longer than \(PresetCodec.maximumText) characters."
+        case let .badStep(number, reason): "Step \(number): \(reason)"
+        }
+    }
+}
+
+/// Reads and writes preset files. Imported files are untrusted: decoding checks the size, the
+/// format and version, every text's length, every number against the editor's ranges and every
+/// regular expression before anything is used, and gives the preset and its steps new ids.
+public enum PresetCodec {
+    public static let format = "renamer-preset"
+    public static let version = 1
+    public static let maximumSize = 1_048_576
+    public static let maximumSteps = 100
+    public static let maximumText = 1_000
+    public static let maximumName = 100
+
+    private struct File: Codable {
+        var format: String
+        var version: Int
+        var name: String
+        var pipeline: Pipeline
+    }
+
+    private struct Header: Decodable {
+        var format: String?
+        var version: Int?
+    }
+
+    public static func encode(_ preset: RenamePreset) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        // Encoding plain value types can't fail.
+        return (try? encoder.encode(File(format: format, version: version, name: preset.name, pipeline: preset.pipeline))) ?? Data()
+    }
+
+    public static func decode(_ data: Data) throws(PresetError) -> RenamePreset {
+        guard data.count <= maximumSize else { throw .tooLarge }
+        guard let header = try? JSONDecoder().decode(Header.self, from: data), header.format == format,
+              let fileVersion = header.version, fileVersion >= 1 else { throw .notAPreset }
+        guard fileVersion <= version else { throw .newerVersion }
+        // Every string anywhere in the file, before decoding builds anything from them.
+        guard let object = try? JSONSerialization.jsonObject(with: data) else { throw .damaged }
+        guard strings(in: object).allSatisfy({ $0.count <= maximumText }) else { throw .textTooLong }
+        guard let file = try? JSONDecoder().decode(File.self, from: data) else { throw .damaged }
+
+        let name = file.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...maximumName).contains(name.count) else { throw .badName }
+        guard file.pipeline.steps.count <= maximumSteps else { throw .tooManySteps }
+        for (index, step) in file.pipeline.steps.enumerated() {
+            if let reason = problem(with: step) { throw .badStep(index + 1, reason) }
+        }
+        var pipeline = file.pipeline
+        for index in pipeline.steps.indices { pipeline.steps[index].id = UUID() }
+        return RenamePreset(name: name, pipeline: pipeline)
+    }
+
+    private static func strings(in value: Any) -> [String] {
+        switch value {
+        case let text as String: [text]
+        case let array as [Any]: array.flatMap(strings)
+        case let dictionary as [String: Any]: dictionary.keys.map { $0 } + dictionary.values.flatMap(strings)
+        default: []
+        }
+    }
+
+    /// Why a step can't be used, with the same limits as the step editor; nil when it can.
+    static func problem(with step: RenameStep) -> String? {
+        let count = 0...1_000
+        switch step.kind {
+        case let .removeRange(from, length):
+            guard count.contains(from), (1...1_000).contains(length) else { return "the characters to remove are out of range." }
+        case let .removeFirst(length), let .removeLast(length):
+            guard (1...1_000).contains(length) else { return "the number of characters is out of range (1–1000)." }
+        case let .insert(_, position):
+            if case let .index(index) = position, !count.contains(index) { return "the position is out of range." }
+        case let .number(options):
+            guard (-1_000_000...1_000_000).contains(options.start), (-1_000...1_000).contains(options.increment),
+                  (1...10).contains(options.padding) else { return "the numbering is out of range." }
+        case let .regex(options), let .regexExtract(options):
+            if !options.pattern.isEmpty, let error = RegexStep.validate(options) { return error.message }
+        default: break
+        }
+        return nil
+    }
+}
