@@ -253,6 +253,11 @@ struct DuplicatesView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
+            if model.result != nil, !model.visibleGroups.isEmpty {
+                ExportReportMenu(model: model, toasts: toasts)
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
             if model.result != nil {
                 Button { model.clearResult() } label: {
                     Label("New Search", systemImage: "arrow.counterclockwise")
@@ -261,6 +266,7 @@ struct DuplicatesView: View {
             }
         }
     }
+
 }
 
 /// Unreadable files, skipped cloud files and comparison limits, behind one button.
@@ -296,6 +302,39 @@ private struct NotesButton: View {
             }
             .padding(12)
             .frame(width: 440)
+        }
+    }
+}
+
+/// Saves the groups shown as a CSV or JSON report.
+private struct ExportReportMenu: View {
+    let model: DuplicatesModel
+    let toasts: LGToastCenter
+
+    var body: some View {
+        Menu {
+            ForEach(DuplicatesModel.ReportFormat.allCases) { format in
+                Button(format.title) { export(format) }
+            }
+        } label: {
+            Label("Export Report", systemImage: "square.and.arrow.up")
+        }
+        .help("Save the groups shown, with scores, explanations and what is chosen, as a file")
+    }
+
+    private func export(_ format: DuplicatesModel.ReportFormat) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [format == .csv ? .commaSeparatedText : .json]
+        panel.nameFieldStringValue = "Duplicates report.\(format.rawValue)"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let groups = model.visibleGroups.count
+        Task {
+            do throws(UserFileError) {
+                try await model.exportReport(format, to: url)
+                toasts.show("Saved the report", type: .ok, description: groups == 1 ? "1 group" : "\(groups) groups")
+            } catch {
+                toasts.show("The report couldn’t be saved", type: .bad, description: error.message, duration: 8)
+            }
         }
     }
 }

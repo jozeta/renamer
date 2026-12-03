@@ -265,6 +265,28 @@ final class DuplicatesModel {
         files.replace(Dictionary(gone.map { ($0.path, FileItem?.none) }) { first, _ in first })
         return outcome
     }
+
+    enum ReportFormat: String, CaseIterable, Identifiable {
+        case csv, json
+        var id: String { rawValue }
+        var title: String { self == .csv ? "CSV (spreadsheets)" : "JSON" }
+    }
+
+    /// Saves the groups shown (filter and minimum score applied) with what is kept and chosen.
+    /// Keepers are given only for identical groups, the only ones the rules choose in.
+    /// The file is built and written off the main thread.
+    func exportReport(_ format: ReportFormat, to url: URL) async throws(UserFileError) {
+        let groups = visibleGroups
+        var keepers: [UUID: URL] = [:]
+        for group in groups where group.kind == .identical { keepers[group.id] = keeper(of: group) }
+        let report = DuplicateReport(groups: groups, chosen: selected, keepers: keepers)
+        let protected = settings.protectedPaths
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<Void, UserFileError> in
+            let data = format == .csv ? Data(report.csv().utf8) : report.json()
+            return Result { () throws(UserFileError) in try UserFiles.write(data, to: url, protected: protected) }
+        }.value
+        try result.get()
+    }
 }
 
 /// The confirmation summary for removing duplicates.

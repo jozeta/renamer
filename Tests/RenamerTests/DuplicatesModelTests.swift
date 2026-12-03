@@ -174,4 +174,25 @@ final class DuplicatesModelTests: XCTestCase {
         while try HashCache(url: cacheURL).count > 1 && Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(try HashCache(url: cacheURL).count, 1)
     }
+
+    func testAReportHasTheGroupsShownAndWhatIsChosen() async throws {
+        settings.protectedRules = []
+        try write("a.txt", "same")
+        try write("b.txt", "same")
+        try write("holiday photo.txt", "one")
+        try write("holiday photo (1).txt", "two")
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        model.filter = .identical
+        let url = folder.appendingPathComponent("report.csv")
+        try await model.exportReport(.csv, to: url)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("\"a.txt\""))
+        XCTAssertFalse(text.contains("holiday"), "only the groups shown")
+        XCTAssertEqual(text.components(separatedBy: ",yes").count - 1, 2, "one file kept, one chosen")
+        let json = folder.appendingPathComponent("report.json")
+        try await model.exportReport(.json, to: json)
+        XCTAssertNotNil(try JSONSerialization.jsonObject(with: Data(contentsOf: json)))
+    }
 }
