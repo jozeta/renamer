@@ -33,7 +33,7 @@ public struct Blocking: Sendable {
         var blocks: [String: [Int]] = [:]
         var stems: [String] = []
         for (index, item) in items.enumerated() {
-            let stem = NameNormalizer.stem(item.name)
+            let stem = autoreleasepool { NameNormalizer.stem(item.name) }
             stems.append(stem)
             blocks["name:" + stem, default: []].append(index)
             if let word = stem.split(separator: " ").first, word.count >= 3, word != Substring(stem) {

@@ -50,7 +50,24 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         guard lstat(fileURL.path, &info) == 0 else {
             throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: fileURL.path])
         }
-        let values = try fileURL.resourceValues(forKeys: resourceKeys)
+        return try make(fileURL, values: fileURL, parentName: storedName(of: fileURL.deletingLastPathComponent()))
+    }
+
+    /// For a child of a folder listing fetched with `resourceKeys`: reads the values the listing
+    /// prefetched (a new URL would fetch them again) and takes the folder's name from the caller.
+    /// The item's URL is built from `folder` (already standardized), so it is the same URL `load(_:)`
+    /// gives; the listed one can differ (/private/var instead of /var). The listing has just seen the
+    /// item, so there is no separate existence check.
+    static func load(listed url: URL, in folder: URL, parentName: String) throws -> FileItem {
+        let identity = folder.appendingPathComponent(url.lastPathComponent, isDirectory: url.hasDirectoryPath)
+        return try make(identity, values: url, parentName: parentName)
+    }
+
+    /// The stored name of a folder (as `parentName` of the items in it).
+    static func folderName(_ folder: URL) -> String { storedName(of: folder) }
+
+    private static func make(_ fileURL: URL, values source: URL, parentName: String) throws -> FileItem {
+        let values = try source.resourceValues(forKeys: resourceKeys)
         let isSymlink = values.isSymbolicLink ?? false
         let isDirectory = (values.isDirectory ?? false) && !isSymlink
         let downloadStatus = values.ubiquitousItemDownloadingStatus
@@ -61,7 +78,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         return FileItem(
             url: fileURL,
             name: values.name ?? fileURL.lastPathComponent,
-            parentName: Self.storedName(of: fileURL.deletingLastPathComponent()),
+            parentName: parentName,
             isDirectory: isDirectory,
             isPackage: values.isPackage ?? false,
             isSymlink: isSymlink,

@@ -104,7 +104,7 @@ public struct ExactMatcher: Sendable {
                 guard next < items.count else { return }
                 let item = items[next]
                 next += 1
-                group.addTask { try hashOne(item, stage: stage) }
+                group.addTask { try autoreleasepool { try hashOne(item, stage: stage) } }
             }
             for _ in 0..<concurrency { addNext() }
             while let outcome = try await group.next() {

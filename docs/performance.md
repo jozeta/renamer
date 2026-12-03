@@ -7,12 +7,13 @@ benchmark fails when a budget is missed.
 
 | Step | Budget | Before | After |
 |---|---|---|---|
-| Scan with metadata | 15 s | 14.9 s | 14.8 s (open, see below) |
+| Scan with metadata | 15 s | 14.9 s | 9.4 s |
 | Preview, 5 steps | — | 2.6 s | 0.8 s |
 | Validation | — | 8.4 s | 1.9 s |
 | Preview + validation | 3 s | 11.0 s | 2.7 s |
 | Duplicate scan (exact + names) | 60 s | 78 s | 18 s |
-| Peak memory | — | 11.8 GB | 3.2 GB |
+| Peak memory after the scan | — | 2,182 MB | 155 MB |
+| Peak memory, whole run | 1,500 MB | 11.8 GB | 0.9 GB |
 
 What was slow (found with `sample` on the test process):
 
@@ -24,12 +25,10 @@ What was slow (found with `sample` on the test process):
   once per run.
 - **Duplicate scan** worked out the copy stem (several regular expressions) for both files of every
   candidate pair. Now each file's stem is worked out once (`MatchScorer.Stems`).
-
-Still open:
-
-- **Scan** is at its budget. `FileItem.load` standardizes the URL, which drops the values the folder
-  listing prefetched, so every file's metadata is fetched again, plus an `lstat` and a lookup of the
-  parent folder's name. Planned fix: a load for listed children that keeps the prefetched URL and
-  takes the parent name from the scanner.
-- **Memory** after the scan is about 2.2 GB for 100,000 files, more than the items need. Not
-  investigated yet.
+- **Scan** standardized each listed URL, which threw away the values the folder listing had
+  prefetched, so every file's metadata was fetched twice, plus an `lstat` and a lookup of the parent
+  folder's name. Listed children now read the prefetched values (`FileItem.load(listed:in:parentName:)`)
+  and keep the same standardized URL as `FileItem.load(_:)`.
+- **Memory**: the scan and the duplicate scan run on threads without a run loop, so Foundation's
+  temporary objects were never freed until the work ended. An autorelease pool per folder, per
+  hashed file, per blocking key and per scored pair frees them as the work goes.

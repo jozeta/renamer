@@ -66,7 +66,9 @@ private struct Walk {
             if Task.isCancelled { return }
             progress.foldersVisited += 1
             progress.currentPath = folder.path
-            visit(folder, depth: depth, stack: &stack)
+            // Foundation's temporary objects (resource values, bridged strings) are freed per folder;
+            // this thread has no run loop to drain them otherwise.
+            autoreleasepool { visit(folder, depth: depth, stack: &stack) }
             reportProgressIfDue()
         }
 
@@ -85,14 +87,16 @@ private struct Walk {
         }
 
         let childDepth = depth + 1
+        let parentName = FileItem.folderName(folder)
         for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             if Task.isCancelled { return }
-            handle(child, depth: childDepth, stack: &stack)
+            handle(child, in: (folder, parentName), depth: childDepth, stack: &stack)
         }
     }
 
-    private mutating func handle(_ child: URL, depth: Int, stack: inout [(url: URL, depth: Int)]) {
-        guard let item = load(child) else { return }
+    private mutating func handle(_ child: URL, in parent: (folder: URL, name: String), depth: Int,
+                                 stack: inout [(url: URL, depth: Int)]) {
+        guard let item = load(child, in: parent) else { return }
         if item.isHidden && !options.includeHidden { return }
 
         if item.isSymlink {
@@ -163,8 +167,10 @@ private struct Walk {
         continuation.yield(.progress(progress))
     }
 
-    private mutating func load(_ url: URL) -> FileItem? {
+    /// A root (checked and standardized), or a listed child of `parent`.
+    private mutating func load(_ url: URL, in parent: (folder: URL, name: String)? = nil) -> FileItem? {
         do {
+            if let parent { return try FileItem.load(listed: url, in: parent.folder, parentName: parent.name) }
             return try FileItem.load(url)
         } catch {
             report(url, error)

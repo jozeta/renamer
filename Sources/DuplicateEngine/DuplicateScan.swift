@@ -182,9 +182,12 @@ public struct DuplicateScan: Sendable {
         for (index, pair) in pairs.enumerated() {
             if index % 500 == 0 { try Task.checkCancellation() }
             let first = files[pair.first], second = files[pair.second]
-            let pairStems = MatchScorer.Stems(stem(pair.first), stem(pair.second))
-            let score = scorer.score(first, second, stems: pairStems) { url in
-                url == first.url ? imageMetadata(url, first) : imageMetadata(url, second)
+            // Foundation's temporary objects are freed per pair, not when the scan's thread ends.
+            let score = autoreleasepool {
+                let pairStems = MatchScorer.Stems(stem(pair.first), stem(pair.second))
+                return scorer.score(first, second, stems: pairStems) { url in
+                    url == first.url ? imageMetadata(url, first) : imageMetadata(url, second)
+                }
             }
             if let score { scored.append(score) }
         }

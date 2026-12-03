@@ -42,6 +42,24 @@ final class ScannerTests: XCTestCase {
         temp.file("a/.h.jpg", bytes: 10)
     }
 
+    /// The scanner uses what the folder listing already fetched; the items must be exactly what
+    /// loading each one on its own gives (names stored decomposed, links, packages, nested folders).
+    func testScannedItemsMatchLoadingEachOne() async throws {
+        _ = temp.file("a.txt", bytes: 3)
+        _ = temp.file("Sub folder/b.jpg", bytes: 10)
+        _ = temp.dir("Album.photoslibrary")
+        let nfd = temp.url.appendingPathComponent("Sub folder").path + "/" + "Sjöbod.txt".decomposedStringWithCanonicalMapping
+        FileManager.default.createFile(atPath: nfd, contents: Data("x".utf8))
+        try FileManager.default.createSymbolicLink(at: temp.url.appendingPathComponent("link"),
+                                                   withDestinationURL: temp.url.appendingPathComponent("a.txt"))
+        let scanned = await scan([temp.url]).items
+        XCTAssertTrue(Set(["a.txt", "b.jpg", "link"]).isSubset(of: scanned.map(\.name)))
+        XCTAssertTrue(scanned.contains { $0.name.precomposedStringWithCanonicalMapping == "Sjöbod.txt" })
+        for item in scanned {
+            XCTAssertEqual(item, try FileItem.load(item.url), item.name)
+        }
+    }
+
     func testRecursiveScanSkipsHiddenByDefault() async {
         makeTree()
         let result = await scan([temp.url.appendingPathComponent("a")])

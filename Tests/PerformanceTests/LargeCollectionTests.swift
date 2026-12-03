@@ -121,5 +121,6 @@ final class LargeCollectionTests: XCTestCase {
         XCTAssertLessThan(seconds(scanned), 15)
         XCTAssertLessThan(seconds(previewed), 3)
         XCTAssertLessThan(seconds(duplicates), 60)
+        XCTAssertLessThan(peakMemoryMB(), 1_500, "peak memory")
     }
 }
