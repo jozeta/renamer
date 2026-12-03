@@ -1,0 +1,120 @@
+import Foundation
+
+/// Which part of the filename a step changes.
+public enum StepTarget: String, Codable, Sendable, CaseIterable {
+    /// The name without its extension (the default).
+    case name
+    /// Only the extension.
+    case ext
+    /// The whole filename, extension included.
+    case filename
+}
+
+public enum CaseStyle: String, Codable, Sendable, CaseIterable {
+    case lower, upper, title, sentence, toggle
+}
+
+public enum Occurrence: String, Codable, Sendable, CaseIterable {
+    case first, last, all
+}
+
+public enum UnicodeForm: String, Codable, Sendable, CaseIterable {
+    /// Composed: "å" is one character. What Windows and Linux expect.
+    case nfc
+    /// Decomposed: "å" is "a" plus a ring.
+    case nfd
+}
+
+public enum InsertPosition: Codable, Sendable, Equatable {
+    case start
+    case end
+    /// Before the character at this 0-based position; past the end means at the end.
+    case index(Int)
+    case afterText(String)
+    case beforeText(String)
+}
+
+/// One configurable step of a rename pipeline.
+public struct RenameStep: Codable, Sendable, Identifiable, Equatable {
+    public enum Kind: Codable, Sendable, Equatable {
+        case replace(find: String, with: String, occurrence: Occurrence, caseSensitive: Bool)
+        /// `text` is a template, so it can hold tokens such as `{counter}`.
+        case insert(text: String, at: InsertPosition)
+        case removeText(String, occurrence: Occurrence, caseSensitive: Bool)
+        case removeRange(from: Int, count: Int)
+        case removeFirst(Int)
+        case removeLast(Int)
+        case changeCase(CaseStyle)
+        case trim
+        case normalizeWhitespace
+        case removeDiacritics
+        case replaceSpaces(with: String)
+        case replaceCharacters(set: String, with: String)
+        case unicodeNormalize(UnicodeForm)
+        case regex(RegexOptions)
+        case regexExtract(RegexOptions)
+        case number(NumberOptions)
+        /// Replaces the target with a template, e.g. `{created:yyyy-MM-dd}_{name}`.
+        case template(String)
+    }
+
+    public var id: UUID
+    public var isEnabled: Bool
+    public var target: StepTarget
+    public var kind: Kind
+
+    public init(id: UUID = UUID(), isEnabled: Bool = true, target: StepTarget = .name, kind: Kind) {
+        self.id = id
+        self.isEnabled = isEnabled
+        self.target = target
+        self.kind = kind
+    }
+
+    /// A short summary for the pipeline list.
+    public var title: String {
+        switch kind {
+        case let .replace(find, with, occurrence, _):
+            "Replace \(occurrence == .all ? "" : "\(occurrence.rawValue) ")“\(find)” with “\(with)”"
+        case let .insert(text, position): "Insert “\(text)” \(position.summary)"
+        case let .removeText(text, occurrence, _): "Remove \(occurrence == .all ? "" : "\(occurrence.rawValue) ")“\(text)”"
+        case let .removeRange(from, count): "Remove \(count) characters from position \(from + 1)"
+        case let .removeFirst(count): "Remove first \(count) characters"
+        case let .removeLast(count): "Remove last \(count) characters"
+        case let .changeCase(style): "Change case to \(style.label)"
+        case .trim: "Trim spaces at both ends"
+        case .normalizeWhitespace: "Collapse repeated spaces"
+        case .removeDiacritics: "Remove accents (å → a)"
+        case let .replaceSpaces(with): "Replace spaces with “\(with)”"
+        case let .replaceCharacters(set, with): "Replace any of “\(set)” with “\(with)”"
+        case let .unicodeNormalize(form): "Normalize Unicode (\(form.rawValue.uppercased()))"
+        case let .regex(options): "Regex “\(options.pattern)” → “\(options.replacement)”"
+        case let .regexExtract(options): "Keep regex match “\(options.pattern)”"
+        case let .number(options): "Number from \(options.start), step \(options.increment)"
+        case let .template(template): "Template “\(template)”"
+        }
+    }
+}
+
+public extension CaseStyle {
+    var label: String {
+        switch self {
+        case .lower: "lowercase"
+        case .upper: "UPPERCASE"
+        case .title: "Title Case"
+        case .sentence: "Sentence case"
+        case .toggle: "tOGGLE cASE"
+        }
+    }
+}
+
+extension InsertPosition {
+    var summary: String {
+        switch self {
+        case .start: "at the start"
+        case .end: "at the end"
+        case let .index(index): "at position \(index + 1)"
+        case let .afterText(text): "after “\(text)”"
+        case let .beforeText(text): "before “\(text)”"
+        }
+    }
+}
