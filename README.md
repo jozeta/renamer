@@ -209,8 +209,11 @@ name, so swapping names (a ↔ b) and cycles work. If any move fails, every item
 name and the reason is shown.
 
 **Undo.** Undo Last Rename… (⌥⌘Z) or Undo… in History shows what would go back first. Items that
-were moved or deleted since, or whose old name is now taken by another file, are left as they are.
-An operation is undone once; an undo can itself be undone.
+were moved or deleted since, replaced by a different file with the same name, or whose old name is now
+taken by another file, are left as they are. What you confirm is exactly what moves: if one of those
+items changed in the meantime, nothing moves and the reason is shown. An operation is undone once; an
+undo can itself be undone. A rename that could only be partly put back (Needs attention) can be undone
+too, for the items left at their new names.
 
 **History.** Lists every rename and undo, newest first, with its state (Done, Rolled back, Needs
 attention, Interrupted, Undone) and each file's old and new name. Stored as JSON in

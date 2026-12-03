@@ -68,7 +68,10 @@ FileCore.
   text in the main window (narrow layout passes make it huge and inflate the whole window); journal
   dates are stored with milliseconds so operations in the same second keep their order; all renames
   and undos go through the one `RenameExecutor` that `HistoryModel` owns; the app renames exactly
-  the plan the user confirmed (`RenamerModel.rename(_ plan:)`), never a recomputed one.
+  the plan the user confirmed (`RenamerModel.rename(_ plan:)`), never a recomputed one. Foundation's
+  `createDirectory(at:)` stores names decomposed (NFD); to make an NFC name in a
+  test use `mkdir` or `open` with a path string. Journal entries record each item's (device, inode);
+  recovery and undo go by it, not by the progress file or the name alone.
 - Driving the app in a check: System Events' `entire contents` returns nothing for this window;
   walk `UI elements` recursively, select list rows with `set selected of row n` (lists in tree
   order: sidebar, steps, preview) and set text fields with `set value`. Temporary folders are
