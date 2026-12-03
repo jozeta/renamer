@@ -14,16 +14,23 @@ public struct CachedHashes: Sendable, Equatable {
 
 /// Remembers file hashes between scans, in SQLite. An entry is used only while the file's path,
 /// volume, file ID, size and modification date all still match, so a changed file is hashed again.
-/// A cache file that can't be opened is replaced by an empty one: it only ever saves time.
+/// A cache file SQLite says is corrupt is replaced by an empty one (it only ever saves time); one
+/// that is merely busy is waited for.
 public final class HashCache: @unchecked Sendable {
     private var database: OpaquePointer?
     private let lock = NSLock()
+    /// How long to wait for another connection's lock before giving up.
+    static let busyTimeout: Int32 = 5_000
 
     public init(url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if (try? open(url)) == nil {
+        do {
+            try open(url)
+        } catch let error as HashCacheError where error.isDamage {
             close()
-            try? FileManager.default.removeItem(at: url)
+            for suffix in ["", "-journal", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: url.path + suffix)
+            }
             try open(url)
         }
     }
@@ -32,9 +39,11 @@ public final class HashCache: @unchecked Sendable {
 
     private func open(_ url: URL) throws {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
-        guard sqlite3_open_v2(url.path, &database, flags, nil) == SQLITE_OK else {
-            throw HashCacheError(message: "Can't open the hash cache.")
+        let code = sqlite3_open_v2(url.path, &database, flags, nil)
+        guard code == SQLITE_OK else {
+            throw HashCacheError(message: "Can't open the hash cache.", code: code)
         }
+        sqlite3_busy_timeout(database, Self.busyTimeout)
         try execute("""
             CREATE TABLE IF NOT EXISTS hashes (
                 path TEXT NOT NULL, algorithm TEXT NOT NULL, volume TEXT, file_id INTEGER,
@@ -49,8 +58,9 @@ public final class HashCache: @unchecked Sendable {
     }
 
     private func execute(_ sql: String) throws {
-        guard sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK else {
-            throw HashCacheError(message: String(cString: sqlite3_errmsg(database)))
+        let code = sqlite3_exec(database, sql, nil, nil, nil)
+        guard code == SQLITE_OK else {
+            throw HashCacheError(message: String(cString: sqlite3_errmsg(database)), code: code)
         }
     }
 
@@ -110,7 +120,8 @@ public final class HashCache: @unchecked Sendable {
                 while sqlite3_step(statement) == SQLITE_ROW { if let path = text(statement, 0) { paths.append(path) } }
                 sqlite3_finalize(statement)
             }
-            let gone = paths.filter { !FileManager.default.fileExists(atPath: $0) }
+            // A file on a drive that isn't plugged in hasn't gone; keep its hashes for next time.
+            let gone = paths.filter { Self.volumeIsMounted(for: $0) && !FileManager.default.fileExists(atPath: $0) }
             guard !gone.isEmpty, let statement = prepare("DELETE FROM hashes WHERE path = ?") else { return 0 }
             defer { sqlite3_finalize(statement) }
             try? execute("BEGIN")
@@ -131,6 +142,13 @@ public final class HashCache: @unchecked Sendable {
             defer { sqlite3_finalize(statement) }
             return sqlite3_step(statement) == SQLITE_ROW ? Int(sqlite3_column_int64(statement, 0)) : 0
         }
+    }
+
+    /// False for a path under /Volumes/<name> when that volume isn't mounted.
+    static func volumeIsMounted(for path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+        guard parts.count >= 2, parts[0] == "Volumes" else { return true }
+        return FileManager.default.fileExists(atPath: "/Volumes/" + parts[1])
     }
 
     // MARK: SQLite helpers
@@ -161,4 +179,12 @@ public final class HashCache: @unchecked Sendable {
 
 public struct HashCacheError: Error, Sendable {
     public let message: String
+    /// The SQLite result code.
+    public var code: Int32 = SQLITE_ERROR
+
+    /// The file is damaged or isn't a database (not just busy or locked).
+    var isDamage: Bool {
+        let primary = code & 0xFF
+        return primary == SQLITE_CORRUPT || primary == SQLITE_NOTADB
+    }
 }

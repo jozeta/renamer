@@ -1,4 +1,5 @@
 import XCTest
+import SQLite3
 @testable import FileCore
 
 final class HashCacheTests: XCTestCase {
@@ -67,5 +68,38 @@ final class HashCacheTests: XCTestCase {
         let file = try item("a.txt", "hello")
         cache.store(file, algorithm: .sha256, partial: "p", full: "f")
         XCTAssertEqual(cache.lookup(file, algorithm: .sha256)?.full, "f")
+    }
+
+    /// Review finding: a cache another connection has locked is waited for, not deleted as corrupt.
+    func testALockedCacheIsWaitedForNotReplaced() throws {
+        let file = try item("a.txt", "hello")
+        try HashCache(url: cacheURL).store(file, algorithm: .sha256, partial: "p", full: "f")
+
+        var other: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(cacheURL.path, &other), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(other, "BEGIN EXCLUSIVE", nil, nil, nil), SQLITE_OK)
+        let holder = other
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            sqlite3_exec(holder, "COMMIT", nil, nil, nil)
+            sqlite3_close(holder)
+        }
+        let cache = try HashCache(url: cacheURL)
+        XCTAssertEqual(cache.lookup(file, algorithm: .sha256)?.full, "f", "the cache was kept")
+    }
+
+    /// Review finding: files on a drive that isn't plugged in keep their cached hashes.
+    func testRemoveMissingKeepsFilesOnVolumesThatArentMounted() throws {
+        let cache = try HashCache(url: cacheURL)
+        let real = try item("a.txt", "hello")
+        let offline = URL(fileURLWithPath: "/Volumes/renamer-test-not-mounted-\(UUID().uuidString)/photo.jpg")
+        let away = FileItem(url: offline, name: "photo.jpg", parentName: "x", isDirectory: false, isPackage: false,
+                            isSymlink: false, isHidden: false, size: 5, created: nil, modified: real.modified,
+                            accessed: nil, contentType: nil, fileID: 9, volumeID: "v", isReadable: true,
+                            isWritable: true, isCloudPlaceholder: false)
+        cache.store(real, algorithm: .sha256, partial: "p", full: "f")
+        cache.store(away, algorithm: .sha256, partial: "p", full: "f")
+        try FileManager.default.removeItem(at: real.url)
+        XCTAssertEqual(cache.removeMissing(), 1)
+        XCTAssertEqual(cache.lookup(away, algorithm: .sha256)?.full, "f")
     }
 }

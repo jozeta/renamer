@@ -55,6 +55,8 @@ final class DuplicatesModel {
     private let cacheURL: URL?
     private var task: Task<Void, Never>?
     private var generation = 0
+    /// Opened on the first scan and shared by every later one, so scans never compete for the file.
+    private var cache: HashCache?
 
     init(files: FileListModel, settings: AppSettings, cacheURL: URL? = DuplicatesModel.defaultCacheURL) {
         self.files = files
@@ -132,7 +134,11 @@ final class DuplicatesModel {
                     }
                 }
             }
-            let cache = await Task.detached { cacheURL.flatMap { try? HashCache(url: $0) } }.value
+            if self?.cache == nil {
+                let opened = await Task.detached { cacheURL.flatMap { try? HashCache(url: $0) } }.value
+                if self?.cache == nil { self?.cache = opened }
+            }
+            let cache = self?.cache
             for await event in DuplicateScan(options: options, cache: cache).run(items) {
                 guard let self, self.generation == current else { return }
                 switch event {
