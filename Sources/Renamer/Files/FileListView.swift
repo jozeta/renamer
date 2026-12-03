@@ -325,4 +325,6 @@ extension Notification.Name {
     static let renameAllCommand = Notification.Name("renamer.renameAll")
     static let renameSelectedCommand = Notification.Name("renamer.renameSelected")
     static let undoLastRenameCommand = Notification.Name("renamer.undoLastRename")
+    /// `object` is the `AppSection` raw value.
+    static let showSectionCommand = Notification.Name("renamer.showSection")
 }

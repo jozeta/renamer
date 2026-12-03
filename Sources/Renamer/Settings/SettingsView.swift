@@ -12,10 +12,12 @@ struct SettingsView: View {
                 .tabItem { Label("Scanning", systemImage: "folder.badge.gearshape") }
             RenamerSettings(settings: settings)
                 .tabItem { Label("Renamer", systemImage: "character.cursor.ibeam") }
+            DuplicatesSettings(settings: settings)
+                .tabItem { Label("Duplicates", systemImage: "square.on.square") }
             SafetySettings(settings: settings)
                 .tabItem { Label("Safety", systemImage: "lock.shield") }
         }
-        .frame(width: 560, height: 460)
+        .frame(width: 580, height: 520)
     }
 }
 

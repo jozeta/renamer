@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import FileCore
 import RenameEngine
+import DuplicateEngine
 
 /// The user's settings, saved in UserDefaults. Complex values are stored as JSON.
 @MainActor
@@ -29,6 +30,8 @@ final class AppSettings {
     var historyRetentionDays: Int { didSet { defaults.set(historyRetentionDays, forKey: Keys.historyRetentionDays) } }
     /// The pipeline as the user last left it.
     var pipeline: Pipeline? { didSet { save(pipeline, as: Keys.pipeline) } }
+    /// How the duplicate finder compares files, and its scoring weights.
+    var duplicateOptions: DuplicateScanOptions { didSet { save(duplicateOptions, as: Keys.duplicateOptions) } }
 
     static let defaultNumberPadding = 3
     static let defaultDateFormat = "yyyy-MM-dd"
@@ -46,6 +49,7 @@ final class AppSettings {
         static let defaultSort = "defaultSort"
         static let historyRetentionDays = "historyRetentionDays"
         static let pipeline = "pipeline"
+        static let duplicateOptions = "duplicateOptions"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -63,6 +67,8 @@ final class AppSettings {
         let days = defaults.object(forKey: Keys.historyRetentionDays) as? Int
         historyRetentionDays = days.map { max($0, 1) } ?? Self.defaultHistoryRetentionDays
         pipeline = Self.load(Pipeline.self, from: defaults, key: Keys.pipeline)
+        duplicateOptions = (Self.load(DuplicateScanOptions.self, from: defaults, key: Keys.duplicateOptions)
+            ?? DuplicateScanOptions()).clamped()
     }
 
     /// A date format that can go in a filename: not empty, no "/" or ":" (the same rule as templates).
@@ -78,6 +84,7 @@ final class AppSettings {
         dateFormat = Self.defaultDateFormat
         defaultSort = .naturalName
         historyRetentionDays = Self.defaultHistoryRetentionDays
+        duplicateOptions = DuplicateScanOptions()
     }
 
     private func save<Value: Encodable>(_ value: Value, as key: String) {

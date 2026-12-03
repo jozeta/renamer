@@ -147,3 +147,22 @@ public struct DuplicateScan: Sendable {
         }
     }
 }
+
+public extension DuplicateScanOptions {
+    /// The options with every value in its allowed range: stored settings are not trusted blindly.
+    func clamped() -> DuplicateScanOptions {
+        var options = self
+        options.concurrency = min(max(concurrency, 1), 16)
+        options.minimumSize = max(minimumSize, 0)
+        var scoring = options.scoring
+        for weight in [\ScoringConfiguration.sameName, \.similarName, \.sameSize, \.similarSize, \.sameType,
+                       \.sameDates, \.sameImageSize, \.sameCapture] {
+            scoring[keyPath: weight] = min(max(scoring[keyPath: weight], 0), 100)
+        }
+        scoring.minimumScore = min(max(scoring.minimumScore, 1), 99)
+        scoring.dateTolerance = min(max(scoring.dateTolerance, 0), 86_400)
+        scoring.nameThreshold = min(max(scoring.nameThreshold, 0.5), 1)
+        options.scoring = scoring
+        return options
+    }
+}

@@ -2,21 +2,24 @@ import SwiftUI
 import FileCore
 import RenameEngine
 import History
+import DuplicateEngine
 
-/// Sections in the sidebar. Only sections that work are listed; Duplicates arrives later.
+/// Sections in the sidebar, in order (⌘1, ⌘2, ⌘3).
 enum AppSection: String, CaseIterable, Identifiable {
-    case renamer, history
+    case renamer, duplicates, history
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .renamer: "Renamer"
+        case .duplicates: "Duplicates"
         case .history: "History"
         }
     }
     var symbol: String {
         switch self {
         case .renamer: "character.cursor.ibeam"
+        case .duplicates: "square.on.square"
         case .history: "clock.arrow.circlepath"
         }
     }
@@ -27,6 +30,7 @@ struct MainWindow: View {
     @State private var files: FileListModel
     @State private var history: HistoryModel
     @State private var renamer: RenamerModel
+    @State private var duplicates: DuplicatesModel
     @State private var toasts = LGToastCenter()
     @State private var section: AppSection? = .renamer
     @State private var selection: Set<URL> = []
@@ -41,6 +45,7 @@ struct MainWindow: View {
         _files = State(initialValue: files)
         _history = State(initialValue: history)
         _renamer = State(initialValue: RenamerModel(files: files, settings: settings, history: history))
+        _duplicates = State(initialValue: DuplicatesModel(files: files, settings: settings))
     }
 
     private var selectedItem: FileItem? {
@@ -66,6 +71,8 @@ struct MainWindow: View {
                 }
                 switch section ?? .renamer {
                 case .renamer: renamerSection
+                case .duplicates:
+                    DuplicatesView(model: duplicates, settings: settings, renamerCount: files.items.count)
                 case .history:
                     HistoryView(history: history, requestUndo: requestUndo)
                         .navigationTitle("History")
@@ -94,6 +101,9 @@ struct MainWindow: View {
         content
         .task {
             await history.prune(olderThan: settings.historyRetentionDays)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showSectionCommand)) { note in
+            if let raw = note.object as? String, let chosen = AppSection(rawValue: raw) { section = chosen }
         }
         .onReceive(NotificationCenter.default.publisher(for: .toggleInspectorCommand)) { _ in
             showInspector.toggle()

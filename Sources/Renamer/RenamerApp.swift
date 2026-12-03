@@ -28,6 +28,13 @@ struct RenamerApp: App {
                     .keyboardShortcut("o")
             }
             CommandGroup(after: .sidebar) {
+                ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { index, section in
+                    Button(section.title) {
+                        NotificationCenter.default.post(name: .showSectionCommand, object: section.rawValue)
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+                Divider()
                 Button("Show or Hide Inspector") {
                     NotificationCenter.default.post(name: .toggleInspectorCommand, object: nil)
                 }
@@ -53,6 +60,7 @@ struct RenamerApp: App {
                 "Build new names from steps: replace, regex, case, numbering, dates, EXIF and templates.",
                 "A live preview shows every change and every collision before anything moves.",
                 "Renames are journaled and can be undone in History, even after a crash.",
+                "Find identical files by hash and likely related ones by name, each with a score that explains itself.",
             ])
             .padding(LadaGlass.Spacing.l)
             .frame(width: 380)
