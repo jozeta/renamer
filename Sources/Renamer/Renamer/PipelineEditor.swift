@@ -5,6 +5,7 @@ import RenameEngine
 struct PipelineEditor: View {
     @Bindable var model: RenamerModel
     let settings: AppSettings
+    let toasts: LGToastCenter
     @State private var selectedStep: UUID?
 
     private var selectedIndex: Int? {
@@ -33,6 +34,7 @@ struct PipelineEditor: View {
         HStack {
             Text("Steps").font(.headline)
             Spacer()
+            PresetsMenu(model: model, toasts: toasts)
             Menu {
                 ForEach(StepCatalog.groups) { group in
                     Section(group.title) {

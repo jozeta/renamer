@@ -21,6 +21,14 @@ public struct Pipeline: Codable, Sendable, Equatable {
         self.sort = sort
         self.ascending = ascending
     }
+
+    /// The same steps in the same order and the same numbering order, whatever the steps' ids.
+    public func hasSameSteps(as other: Pipeline) -> Bool {
+        sort == other.sort && ascending == other.ascending && steps.count == other.steps.count
+            && zip(steps, other.steps).allSatisfy { lhs, rhs in
+                lhs.kind == rhs.kind && lhs.target == rhs.target && lhs.isEnabled == rhs.isEnabled
+            }
+    }
 }
 
 public enum RenameStatus: Sendable, Equatable {

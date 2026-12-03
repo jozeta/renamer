@@ -80,6 +80,16 @@ public enum PresetCodec {
         return try checked(file)
     }
 
+    /// What is wrong with a preset (one stored earlier, say), by the same checks as an import.
+    public static func problem(in preset: RenamePreset) -> PresetError? {
+        do {
+            _ = try decode(encode(preset))
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     /// The preset in `file` with new ids, once its name and every step are within the limits.
     private static func checked(_ file: File) throws(PresetError) -> RenamePreset {
         let name = file.name.trimmingCharacters(in: .whitespacesAndNewlines)

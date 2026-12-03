@@ -30,6 +30,8 @@ final class AppSettings {
     var historyRetentionDays: Int { didSet { defaults.set(historyRetentionDays, forKey: Keys.historyRetentionDays) } }
     /// The pipeline as the user last left it.
     var pipeline: Pipeline? { didSet { save(pipeline, as: Keys.pipeline) } }
+    /// Saved pipelines. User data, not a setting: Reset to Defaults keeps them.
+    var presets: [RenamePreset] { didSet { save(presets, as: Keys.presets) } }
     /// How the duplicate finder compares files, and its scoring weights.
     var duplicateOptions: DuplicateScanOptions { didSet { save(duplicateOptions, as: Keys.duplicateOptions) } }
     /// Which file of a duplicate group to keep, rule by rule.
@@ -52,6 +54,7 @@ final class AppSettings {
         static let defaultSort = "defaultSort"
         static let historyRetentionDays = "historyRetentionDays"
         static let pipeline = "pipeline"
+        static let presets = "presets"
         static let duplicateOptions = "duplicateOptions"
         static let selectionRules = "selectionRules"
     }
@@ -71,6 +74,8 @@ final class AppSettings {
         let days = defaults.object(forKey: Keys.historyRetentionDays) as? Int
         historyRetentionDays = days.map { max($0, 1) } ?? Self.defaultHistoryRetentionDays
         pipeline = Self.load(Pipeline.self, from: defaults, key: Keys.pipeline)
+        // Checked like an imported file: one that fails the checks is left out.
+        presets = (Self.load([RenamePreset].self, from: defaults, key: Keys.presets) ?? []).filter { PresetCodec.problem(in: $0) == nil }
         duplicateOptions = (Self.load(DuplicateScanOptions.self, from: defaults, key: Keys.duplicateOptions)
             ?? DuplicateScanOptions()).clamped()
         let keepRules = (Self.load([SelectionRule].self, from: defaults, key: Keys.selectionRules) ?? []).filter(\.isUsable)

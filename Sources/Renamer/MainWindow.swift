@@ -128,7 +128,7 @@ struct MainWindow: View {
 
     private var renamerSection: some View {
         FillingSplitView {
-            PipelineEditor(model: renamer, settings: settings)
+            PipelineEditor(model: renamer, settings: settings, toasts: toasts)
                 .frame(minWidth: 280, idealWidth: 330, maxWidth: 480, maxHeight: .infinity)
             FileListView(model: files, renamer: renamer, settings: settings, selection: $selection)
                 .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)

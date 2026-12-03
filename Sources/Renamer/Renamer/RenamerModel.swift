@@ -23,7 +23,7 @@ final class RenamerModel {
     }
 
     private let files: FileListModel
-    private let settings: AppSettings
+    let settings: AppSettings
     private let history: HistoryModel
 
     var pipeline: Pipeline {
