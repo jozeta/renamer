@@ -100,4 +100,36 @@ final class FileListModelTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(model.items.count, countAfterCancel, "no items arrive after cancelling")
     }
+
+    func testReplaceHandlesASwapAndKeepsTheOrder() async throws {
+        makeFile("a.txt", bytes: 1)
+        makeFile("b.txt", bytes: 2)
+        makeFile("c.txt", bytes: 3)
+        let model = FileListModel()
+        model.add([folder], options: ScanOptions())
+        await waitUntilIdle(model)
+        let order = model.items.map(\.name)
+        let a = folder.appendingPathComponent("a.txt")
+        let b = folder.appendingPathComponent("b.txt")
+        let before = model.revision
+        // Pretend a and b swapped names: each old URL now holds the other file.
+        let itemA = try XCTUnwrap(model.items.first { $0.name == "a.txt" })
+        let itemB = try XCTUnwrap(model.items.first { $0.name == "b.txt" })
+        model.replace([itemA.url.path: try FileItem.load(b), itemB.url.path: try FileItem.load(a)])
+        XCTAssertEqual(model.items.count, 3)
+        XCTAssertEqual(Set(model.items.map(\.name)), ["a.txt", "b.txt", "c.txt"])
+        XCTAssertEqual(model.items.map(\.name).firstIndex(of: "c.txt"), order.firstIndex(of: "c.txt"))
+        XCTAssertGreaterThan(model.revision, before)
+    }
+
+    func testReplaceWithNothingRemovesTheItem() async throws {
+        makeFile("a.txt", bytes: 1)
+        let model = FileListModel()
+        model.add([folder], options: ScanOptions())
+        await waitUntilIdle(model)
+        let gone: [String: FileItem?] = [try XCTUnwrap(model.items.first).url.path: nil]
+        model.replace(gone)
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertEqual(model.totalSize, 0)
+    }
 }

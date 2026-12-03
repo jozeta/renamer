@@ -126,9 +126,9 @@ private struct Renderer {
             let digits = format?.count ?? context.counterPadding
             let number = String(values.counter)
             return String(repeating: "0", count: max(0, digits - number.count)) + number
-        case .date: return formatted(context.now, format ?? "yyyy-MM-dd")
+        case .date: return formatted(context.now, format ?? context.defaultDateFormat)
         case .time: return formatted(context.now, format ?? "HH-mm-ss")
-        case .now: return formatted(context.now, format ?? "yyyy-MM-dd")
+        case .now: return formatted(context.now, format ?? context.defaultDateFormat)
         case .created: return date(item.created, format, missing: "creation date")
         case .modified: return date(item.modified, format, missing: "modification date")
         case .accessed: return date(item.accessed, format, missing: "access date")
@@ -156,7 +156,7 @@ private struct Renderer {
             warnings.append("No \(missing) for “\(values.item.name)”.")
             return ""
         }
-        return formatted(date, format ?? "yyyy-MM-dd")
+        return formatted(date, format ?? context.defaultDateFormat)
     }
 
     private mutating func text(_ value: String?, missing: String) -> String {

@@ -17,6 +17,8 @@ final class FileListModel {
     private(set) var issues: [ScanIssue] = []
     private(set) var state: State = .idle
     private(set) var totalSize: Int64 = 0
+    /// Bumped whenever `items` changes, so the rename preview knows to recompute.
+    private(set) var revision = 0
 
     var isScanning: Bool {
         if case .scanning = state { return true }
@@ -76,6 +78,23 @@ final class FileListModel {
         items.removeAll { ids.contains($0.id) }
         known.subtract(ids)
         totalSize = items.reduce(0) { $0 + $1.size }
+        revision += 1
+    }
+
+    /// Puts renamed items in place of the old ones (keyed by the old path, as the history stores it),
+    /// keeping their order. An old item with no replacement (unreadable after the move) is removed.
+    func replace(_ moved: [String: FileItem?]) {
+        guard !moved.isEmpty else { return }
+        let affected = items.filter { moved[$0.url.path] != nil }
+        // Forget every old URL first: in a swap, one item's new URL is another's old one.
+        known.subtract(affected.map(\.id))
+        items = items.compactMap { item in
+            guard let replacement = moved[item.url.path] else { return item }
+            guard let replacement, known.insert(replacement.id).inserted else { return nil }
+            return replacement
+        }
+        totalSize = items.reduce(0) { $0 + $1.size }
+        revision += 1
     }
 
     func clear() {
@@ -88,6 +107,7 @@ final class FileListModel {
         activeRoots = []
         totalSize = 0
         state = .idle
+        revision += 1
     }
 
     private var currentProgress: ScanProgress {
@@ -101,5 +121,6 @@ final class FileListModel {
         let fresh = batch.filter { known.insert($0.id).inserted }
         items.append(contentsOf: fresh)
         totalSize += fresh.reduce(0) { $0 + $1.size }
+        if !fresh.isEmpty { revision += 1 }
     }
 }

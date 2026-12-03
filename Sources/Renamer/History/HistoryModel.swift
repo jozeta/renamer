@@ -1,0 +1,112 @@
+import Foundation
+import Observation
+import FileCore
+import History
+
+/// The History section and crash recovery. Owns the one executor, so renames and undos never overlap.
+@MainActor
+@Observable
+final class HistoryModel {
+    let store: HistoryStore
+    let executor: RenameExecutor
+    private let files: FileListModel
+
+    private(set) var journals: [Journal] = []
+    /// Operations the app was in the middle of when it stopped.
+    private(set) var unfinished: [Journal] = []
+    /// History files that could not be read.
+    private(set) var unreadableCount = 0
+    private(set) var isWorking = false
+    private var generation = 0
+
+    init(store: HistoryStore, files: FileListModel) {
+        self.store = store
+        self.files = files
+        executor = RenameExecutor(writer: JournalWriter(directory: store.directory))
+    }
+
+    private var writer: JournalWriter { JournalWriter(directory: store.directory) }
+
+    /// Reads the history from disk off the main thread. A slower, older read never overwrites a newer one.
+    func reload() async {
+        generation += 1
+        let current = generation
+        let store = store
+        let (all, problems) = await Task.detached(priority: .userInitiated) {
+            let all = store.all()
+            return (all, store.problems.count)
+        }.value
+        guard current == generation else { return }
+        journals = all
+        unfinished = all.filter { $0.state == .running }
+        unreadableCount = problems
+    }
+
+    /// Removes finished operations older than `days`, then reloads.
+    func prune(olderThan days: Int) async {
+        let store = store
+        await Task.detached(priority: .utility) { store.prune(olderThan: days) }.value
+        await reload()
+    }
+
+    /// What undoing would do now, item by item, with the reason for any item that can't go back.
+    func undoPlan(for journal: Journal) -> [UndoItem] {
+        Undo.plan(journal)
+    }
+
+    func canUndo(_ journal: Journal) -> Bool {
+        journal.state == .done && !journal.entries.isEmpty
+    }
+
+    /// Moves the items that can go back to their earlier names, journaled like any rename.
+    func undo(_ journal: Journal) async -> RenameOutcome {
+        isWorking = true
+        defer { isWorking = false }
+        let items = await Task.detached(priority: .userInitiated) { Undo.plan(journal) }.value
+        let outcome = await executor.undo(items, of: journal)
+        await apply(outcome.journal)
+        return outcome
+    }
+
+    /// After a crash: every file back to its original name.
+    func rollBack(_ journal: Journal) async -> Journal {
+        await recover(journal) { Recovery.rollBack($0, writer: $1) }
+    }
+
+    /// After a crash: complete the rename.
+    func finish(_ journal: Journal) async -> Journal {
+        await recover(journal) { Recovery.finish($0, writer: $1) }
+    }
+
+    /// Updates the file list to where the journal says each file is now, then reloads the history.
+    func apply(_ journal: Journal) async {
+        files.replace(await MovedItems.load(journal))
+        await reload()
+    }
+
+    private func recover(_ journal: Journal,
+                         _ action: @escaping @Sendable (Journal, JournalWriter) -> Journal) async -> Journal {
+        isWorking = true
+        defer { isWorking = false }
+        let writer = writer
+        let result = await Task.detached(priority: .userInitiated) { action(journal, writer) }.value
+        await apply(result)
+        return result
+    }
+}
+
+/// Reads the moved items again at their new paths, keyed by the path they had before.
+enum MovedItems {
+    static func load(_ journal: Journal) async -> [String: FileItem?] {
+        await Task.detached(priority: .userInitiated) {
+            var moved: [String: FileItem?] = [:]
+            for index in journal.entries.indices {
+                let entry = journal.entries[index]
+                let now = journal.currentPath(of: index)
+                guard now != entry.original else { continue }
+                moved[entry.original] = .some(try? FileItem.load(URL(fileURLWithPath: now)))
+            }
+            return moved
+        }.value
+    }
+}

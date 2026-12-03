@@ -83,6 +83,15 @@ final class TemplateTests: XCTestCase {
         XCTAssertTrue(result.warnings[0].contains("notes.txt"))
     }
 
+    func testDefaultDateFormatFromTheContext() throws {
+        let file = try item("a.txt")
+        var context = context()
+        context.defaultDateFormat = "yyyyMMdd"
+        let values = TokenValues(item: file, stem: "a", counter: 1)
+        XCTAssertEqual(try Template(parsing: "{created}|{date}|{created:yyyy}").render(values, context).text,
+                       "20261203|20261203|2026", "an explicit format still wins; {time} is unaffected")
+    }
+
     func testParseErrors() {
         XCTAssertEqual(parseError("{bogus}"), .unknownToken("bogus", position: 0))
         XCTAssertEqual(parseError("ab{created"), .unclosedBrace(position: 2))

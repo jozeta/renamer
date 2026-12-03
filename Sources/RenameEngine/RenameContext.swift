@@ -11,16 +11,20 @@ public struct RenameContext: Sendable {
     public var extensionPolicy: ExtensionPolicy
     /// Digits for `{counter}` without an explicit format.
     public var counterPadding: Int
+    /// The format for date tokens without an explicit one (`{created}`, `{date}`, …). `{time}` keeps HH-mm-ss.
+    public var defaultDateFormat: String
     public var imageMetadata: @Sendable (URL) -> ImageMetadata?
 
     public init(now: Date = Date(), timeZone: TimeZone = .current, locale: Locale = Locale(identifier: "en_US_POSIX"),
                 extensionPolicy: ExtensionPolicy = .lastWithCompound, counterPadding: Int = 3,
+                defaultDateFormat: String = "yyyy-MM-dd",
                 imageMetadata: @escaping @Sendable (URL) -> ImageMetadata? = { ImageMetadataReader.read($0) }) {
         self.now = now
         self.timeZone = timeZone
         self.locale = locale
         self.extensionPolicy = extensionPolicy
         self.counterPadding = counterPadding
+        self.defaultDateFormat = defaultDateFormat
         self.imageMetadata = imageMetadata
     }
 }
