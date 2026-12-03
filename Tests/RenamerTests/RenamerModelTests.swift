@@ -161,6 +161,17 @@ final class RenamerModelTests: XCTestCase {
         XCTAssertEqual(history.unfinished.map(\.id), [old.id])
     }
 
+    /// An interrupted removal is listed in History with what reached the Trash; it is not a rename to roll back.
+    func testAnInterruptedRemovalIsNotOfferedAsARenameRecovery() async throws {
+        let writer = JournalWriter(directory: history.store.directory)
+        let removal = Journal(created: Date(timeIntervalSinceNow: -3600), kind: .trash,
+                              removals: [RemovalEntry(original: "/x/a", size: 1)])
+        try writer.write(removal)
+        await history.reload()
+        XCTAssertTrue(history.unfinished.isEmpty)
+        XCTAssertEqual(history.journals.map(\.id), [removal.id])
+    }
+
     func testAFailedRenameWithStuckItemsCanBeUndone() {
         var stuck = Journal(kind: .rename, entries: [RenameEntry(original: "/x/a", temporary: "/x/.t", final: "/x/b")])
         stuck.state = .failed

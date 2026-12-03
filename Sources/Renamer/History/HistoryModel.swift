@@ -42,7 +42,7 @@ final class HistoryModel {
         }.value
         guard current == generation else { return }
         journals = all
-        unfinished = all.filter { $0.state == .running && $0.created < launched }
+        unfinished = all.filter { $0.state == .running && !$0.kind.isRemoval && $0.created < launched }
         unreadableCount = problems
     }
 

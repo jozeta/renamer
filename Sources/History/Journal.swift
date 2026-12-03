@@ -50,6 +50,31 @@ public struct RenameEntry: Codable, Sendable, Equatable {
     }
 }
 
+/// One file in a removal (Trash or permanent delete), or in a restore from the Trash.
+public struct RemovalEntry: Codable, Sendable, Equatable {
+    /// Where the file was, with its name as stored.
+    public let original: String
+    public let size: Int64
+    /// The item planned for removal, so a file replaced since is not removed in its place.
+    public var identity: FileIdentity?
+    /// Where it is in the Trash, once moved there.
+    public var trashed: String?
+    /// Deleted for good (permanent delete only).
+    public var removed: Bool
+    /// Put back from the Trash.
+    public var restored: Bool
+
+    public init(original: String, size: Int64, identity: FileIdentity? = nil, trashed: String? = nil,
+                removed: Bool = false, restored: Bool = false) {
+        self.original = original
+        self.size = size
+        self.identity = identity
+        self.trashed = trashed
+        self.removed = removed
+        self.restored = restored
+    }
+}
+
 public struct JournalFailure: Codable, Sendable, Equatable {
     public let path: String
     public let message: String
@@ -64,7 +89,18 @@ public struct JournalFailure: Codable, Sendable, Equatable {
 /// completed move is appended to a progress file as it happens, so a crash at any point leaves
 /// enough on disk to put every file back.
 public struct Journal: Codable, Sendable, Equatable, Identifiable {
-    public enum Kind: String, Codable, Sendable { case rename, undo }
+    public enum Kind: String, Codable, Sendable {
+        case rename, undo
+        /// Moved to the Trash; `removals` says where each file went.
+        case trash
+        /// Deleted for good; can't be undone.
+        case permanentDelete
+        /// Put back from the Trash; `undoOf` is the trash operation.
+        case restore
+
+        /// Removals, restores: operations on `removals`, not on rename `entries`.
+        public var isRemoval: Bool { self == .trash || self == .permanentDelete || self == .restore }
+    }
     public enum State: String, Codable, Sendable {
         /// Started and not finished: the app stopped in the middle. Recovery is needed.
         case running
@@ -81,6 +117,8 @@ public struct Journal: Codable, Sendable, Equatable, Identifiable {
     /// For an undo: the operation it reverses.
     public var undoOf: UUID?
     public var entries: [RenameEntry]
+    /// For trash, permanent delete and restore; nil for renames (and in journals from before removals).
+    public var removals: [RemovalEntry]?
     public var state: State
     public var failures: [JournalFailure]
     /// Indices of entries moved to their temporary name. Filled from the progress file.
@@ -99,6 +137,12 @@ public struct Journal: Codable, Sendable, Equatable, Identifiable {
         failures = []
         completedPhase1 = []
         completedPhase2 = []
+    }
+
+    /// A removal or restore journal.
+    public init(id: UUID = UUID(), created: Date = Date(), kind: Kind, undoOf: UUID? = nil, removals: [RemovalEntry]) {
+        self.init(id: id, created: created, kind: kind, undoOf: undoOf, entries: [])
+        self.removals = removals
     }
 
     /// Where each file is right now, according to the journal.

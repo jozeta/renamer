@@ -43,6 +43,26 @@ public final class JournalWriter: @unchecked Sendable {
 
     /// Records one completed move. Returns only after the line is on disk.
     public func recordProgress(_ id: UUID, phase: Int, index: Int) throws {
+        try append("\(phase) \(index)\n", to: id)
+    }
+
+    /// Records one removed file: where it is in the Trash, or (nil) deleted for good. The path is
+    /// JSON-encoded, since names can hold spaces and newlines.
+    public func recordRemoval(_ id: UUID, index: Int, trashed: String?) throws {
+        if let trashed {
+            let encoded = String(bytes: try JSONEncoder().encode(trashed), encoding: .utf8) ?? "\"\""
+            try append("t \(index) \(encoded)\n", to: id)
+        } else {
+            try append("x \(index)\n", to: id)
+        }
+    }
+
+    /// Records one file put back from the Trash.
+    public func recordRestored(_ id: UUID, index: Int) throws {
+        try append("u \(index)\n", to: id)
+    }
+
+    private func append(_ line: String, to id: UUID) throws {
         lock.lock()
         defer { lock.unlock() }
         let handle: FileHandle
@@ -57,7 +77,7 @@ public final class JournalWriter: @unchecked Sendable {
             try handle.seekToEnd()
             progressHandles[id] = handle
         }
-        try handle.write(contentsOf: Data("\(phase) \(index)\n".utf8))
+        try handle.write(contentsOf: Data(line.utf8))
         try handle.synchronize()
     }
 
@@ -97,6 +117,10 @@ public enum JournalReader {
         let progress = url.deletingPathExtension().appendingPathExtension("progress")
         let text = (try? String(contentsOf: progress, encoding: .utf8)) ?? ""
         for line in text.split(separator: "\n") {
+            if let first = line.first, first.isLetter {
+                applyRemovalLine(line, to: &journal)
+                continue
+            }
             let fields = line.split(separator: " ").compactMap { Int($0) }
             guard fields.count == 2, journal.entries.indices.contains(fields[1]) else { continue }
             if fields[0] == 1 { journal.completedPhase1.insert(fields[1]) }
@@ -106,6 +130,20 @@ public enum JournalReader {
             if fields[0] == -2 { journal.completedPhase2.remove(fields[1]) }
         }
         return journal
+    }
+
+    /// `t <index> "<trash path>"`, `x <index>` (deleted) or `u <index>` (restored).
+    private static func applyRemovalLine(_ line: Substring, to journal: inout Journal) {
+        let fields = line.split(separator: " ", maxSplits: 2)
+        guard fields.count >= 2, let index = Int(fields[1]), journal.removals?.indices.contains(index) == true else { return }
+        switch fields[0] {
+        case "t":
+            guard fields.count == 3, let path = try? JSONDecoder().decode(String.self, from: Data(fields[2].utf8)) else { return }
+            journal.removals?[index].trashed = path
+        case "x": journal.removals?[index].removed = true
+        case "u": journal.removals?[index].restored = true
+        default: break
+        }
     }
 }
 

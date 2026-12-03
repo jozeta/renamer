@@ -51,7 +51,14 @@ extension Journal {
         switch kind {
         case .rename: entries.count == 1 ? "Renamed 1 item" : "Renamed \(entries.count) items"
         case .undo: entries.count == 1 ? "Undo: moved 1 item back" : "Undo: moved \(entries.count) items back"
+        case .trash: Self.count(removals?.count ?? 0, "Moved 1 file to the Trash", "Moved %d files to the Trash")
+        case .permanentDelete: Self.count(removals?.count ?? 0, "Deleted 1 file permanently", "Deleted %d files permanently")
+        case .restore: Self.count(removals?.count ?? 0, "Restored 1 file from the Trash", "Restored %d files from the Trash")
         }
+    }
+
+    private static func count(_ number: Int, _ one: String, _ many: String) -> String {
+        number == 1 ? one : many.replacingOccurrences(of: "%d", with: "\(number)")
     }
 
     var stateChip: (String, LGChip.Status) {
