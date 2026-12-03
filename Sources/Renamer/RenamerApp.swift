@@ -1,5 +1,5 @@
 import SwiftUI
-import RenamerCore
+import FileCore
 
 @main
 struct RenamerApp: App {
@@ -20,7 +20,7 @@ struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: LadaGlass.Spacing.m) {
             Text("renamer").font(LadaGlass.Typography.title)
-            Text(greeting(for: "world")).foregroundStyle(LadaGlass.Colors.muted)
+            Text("Starting up").foregroundStyle(LadaGlass.Colors.muted)
             LGChip("Ready", status: .ok)
         }
         .lgPanel()

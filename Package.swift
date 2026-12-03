@@ -1,12 +1,18 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
     name: "Renamer",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "RenamerCore"),
-        .executableTarget(name: "Renamer", dependencies: ["RenamerCore"]),
-        .testTarget(name: "RenamerCoreTests", dependencies: ["RenamerCore"]),
+        // File system logic: scanning, metadata, protected paths, safe file operations. No UI imports.
+        .target(name: "FileCore"),
+        .executableTarget(
+            name: "Renamer",
+            dependencies: ["FileCore"],
+            resources: [.process("Resources")]
+        ),
+        .testTarget(name: "FileCoreTests", dependencies: ["FileCore"]),
     ]
 )
