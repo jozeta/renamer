@@ -4,6 +4,7 @@ import FileCore
 
 @main
 struct RenamerApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var settings = AppSettings()
     @Environment(\.openWindow) private var openWindow
 
@@ -13,9 +14,11 @@ struct RenamerApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("renamer", id: "main") {
+        // One workspace window: files opened from Finder join its list instead of opening new windows.
+        Window("renamer", id: "main") {
             MainWindow(settings: settings)
         }
+        .defaultSize(width: 1240, height: 720)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About renamer") { openWindow(id: "about") }
@@ -23,6 +26,12 @@ struct RenamerApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Add Files…") { NotificationCenter.default.post(name: .addFilesCommand, object: nil) }
                     .keyboardShortcut("o")
+            }
+            CommandGroup(after: .sidebar) {
+                Button("Show or Hide Inspector") {
+                    NotificationCenter.default.post(name: .toggleInspectorCommand, object: nil)
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
             }
         }
 

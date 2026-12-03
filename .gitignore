@@ -19,6 +19,8 @@
 # Swift / Xcode
 .build/
 .swiftpm/
+# App bundle built by scripts/build-app.sh
+dist/
 DerivedData/
 build/
 xcuserdata/

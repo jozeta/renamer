@@ -23,7 +23,7 @@ struct MainWindow: View {
     @State private var model = FileListModel()
     @State private var section: AppSection? = .renamer
     @State private var selection: Set<URL> = []
-    @State private var showInspector = true
+    @State private var showInspector = false
 
     private var selectedItem: FileItem? {
         guard selection.count == 1, let id = selection.first else { return nil }
@@ -49,7 +49,6 @@ struct MainWindow: View {
                             Label("Inspector", systemImage: "sidebar.trailing")
                         }
                         .help("Show or hide file details (⌥⌘I)")
-                        .keyboardShortcut("i", modifiers: [.command, .option])
                     }
                 }
         }
@@ -57,5 +56,12 @@ struct MainWindow: View {
             StatusBar(model: model, selectionCount: selection.count)
         }
         .frame(minWidth: 900, minHeight: 560)
+        .onReceive(NotificationCenter.default.publisher(for: .toggleInspectorCommand)) { _ in
+            showInspector.toggle()
+        }
+        .onChange(of: OpenQueue.shared.pending, initial: true) {
+            let urls = OpenQueue.shared.drain()
+            if !urls.isEmpty { model.add(urls, options: settings.scanOptions) }
+        }
     }
 }

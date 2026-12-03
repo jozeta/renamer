@@ -19,3 +19,5 @@ jobs:
         run: if command -v swiftlint >/dev/null; then swiftlint --strict; else echo "SwiftLint not on this runner; skipped."; fi
       - name: Build and test
         run: swift test
+      - name: Build the universal app bundle
+        run: bash scripts/build-app.sh

@@ -60,11 +60,11 @@ struct FileListView: View {
                 }
                 .help(item.url.path)
             }
-            .width(min: 180, ideal: 280)
+            .width(min: 160, ideal: 300)
             TableColumn("Extension", value: \.extensionForSort) { item in
                 Text(item.nameParts(settings.extensionPolicy).ext).foregroundStyle(.secondary)
             }
-            .width(min: 60, ideal: 80)
+            .width(min: 50, ideal: 70)
             TableColumn("Size", value: \.size) { item in
                 Text(item.isDirectory ? "—" : ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
                     .monospacedDigit().foregroundStyle(.secondary)
@@ -73,15 +73,15 @@ struct FileListView: View {
             TableColumn("Created", value: \.createdForSort) { item in
                 DateCell(date: item.created)
             }
-            .width(min: 110, ideal: 140)
+            .width(min: 100, ideal: 140)
             TableColumn("Modified", value: \.modifiedForSort) { item in
                 DateCell(date: item.modified)
             }
-            .width(min: 110, ideal: 140)
+            .width(min: 100, ideal: 140)
             TableColumn("Status") { item in
                 StatusChips(item: item, protected: settings.protectedPaths)
             }
-            .width(min: 90, ideal: 140)
+            .width(min: 80, ideal: 140)
         }
         .onDeleteCommand(perform: removeSelected)
         .contextMenu(forSelectionType: URL.self) { ids in
@@ -149,4 +149,5 @@ extension FileItem {
 
 extension Notification.Name {
     static let addFilesCommand = Notification.Name("renamer.addFiles")
+    static let toggleInspectorCommand = Notification.Name("renamer.toggleInspector")
 }

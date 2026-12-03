@@ -21,7 +21,9 @@ swift test
 swiftlint           # if installed (brew install swiftlint)
 ```
 
-`scripts/build-app.sh` (phase 1) builds the universal arm64 + x86_64 `.app` bundle.
+`scripts/build-app.sh` builds `dist/renamer.app` (universal arm64 + x86_64, ad-hoc signed;
+`--native` for this Mac only). `open -a dist/renamer.app <folder>` adds a folder from the shell,
+which is the easiest way to drive the app in a check.
 
 ## Layout (target state; built up phase by phase)
 
@@ -52,6 +54,12 @@ FileCore.
 - **Tests never touch user data:** generated fixtures in temporary directories; protected-path
   rules are injected.
 - No placeholder controls: a section or button appears only when it works.
+- Gotchas learned in phase 1: `URL` decomposes names to NFD, so FileCore builds rename paths as
+  strings and reads real names from `.nameKey`; Foundation's `resolvingSymlinksInPath` strips
+  `/private` (ProtectedPaths uses `realpath`); the main scene is a single `Window`, not a
+  `WindowGroup` (WindowGroup opened a new window per Finder "open"); keyboard shortcuts go on menu
+  commands, not toolbar buttons; SwiftPM doesn't extract strings into the String Catalog (fill it
+  when a second language is added).
 - UI text in English, all strings in the String Catalog; date tokens default to `en_US_POSIX`.
 
 ## Design

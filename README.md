@@ -3,7 +3,8 @@
 A native macOS power renamer and duplicate finder for people who manage large file collections:
 photos, video, documents, archives and source code.
 
-**Version:** 0.1.0 · **Status:** early development (nothing below is usable yet; see the roadmap).
+**Version:** 0.1.0 · **Status:** early development. Phase 1 (adding and inspecting files) works;
+renaming and duplicate finding are being built (see the roadmap).
 Started 2026-12-03.
 
 ## What it will do
@@ -33,7 +34,7 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 
 | Phase | Contents | Status |
 |---|---|---|
-| 1. Foundation | App window, sidebar, status bar, Settings, About, folder scanning, file metadata (incl. EXIF), protected folders, app bundle script | planned |
+| 1. Foundation | App window, sidebar, status bar, Settings, About, folder scanning, file metadata (incl. EXIF), protected folders, app bundle script | done (unreleased) |
 | 2. Renamer | Rename steps, tokens, regex, numbering, live preview, safe execution with rollback, crash recovery, undo, History | planned |
 | 3. Duplicate finder | Exact hashing with cache, name/metadata/fuzzy matching, explained scores, grouping, comparison view | planned |
 | 4. File management | Selection rules, recommended keeper, live savings, Trash and restore, permanent delete | planned |
@@ -41,15 +42,20 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 
 ## Screenshots
 
-<!-- Once the UI exists, show the screenshots in a grid with a caption under each (claude-shots
-     --write renamer refreshes the images), e.g.:
 <table>
   <tr>
-    <td><img src="docs/main.png" alt="Main screen" width="400"><br>The main screen</td>
-    <td><img src="docs/settings.png" alt="Settings" width="400"><br>Settings</td>
+    <td><img src="docs/screenshots/files-dark.png" alt="File list in dark mode" width="420"><br>The file list: extensions such as tar.gz kept whole, links and read-only files marked</td>
+    <td><img src="docs/screenshots/files-light.png" alt="File list in light mode" width="420"><br>The same list in light mode</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings-scanning.png" alt="Scanning settings" width="420"><br>Settings → Scanning: what a folder scan includes</td>
+    <td><img src="docs/screenshots/settings-safety.png" alt="Protected folders settings" width="420"><br>Settings → Safety: protected folders, most specific entry wins</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/about.png" alt="About window" width="300"><br>About, with the version and what's new</td>
+    <td></td>
   </tr>
 </table>
--->
 
 ## Requirements
 
@@ -60,12 +66,16 @@ macOS 14 or later, Apple Silicon or Intel. Building needs Xcode 16 or later (Swi
 From source:
 
 ```sh
-swift run                 # development: opens the app window
-swift build -c release    # release build
+scripts/build-app.sh            # builds dist/renamer.app (universal: Apple Silicon + Intel)
+scripts/build-app.sh --native   # faster: this Mac's architecture only
+open dist/renamer.app
 ```
 
-A script that builds a universal `.app` bundle arrives in phase 1. The app is not sandboxed and is
-signed ad hoc, so macOS asks for confirmation the first time it is opened on another Mac.
+Copy `dist/renamer.app` to `/Applications` to keep it. The app is not sandboxed and is signed ad
+hoc (not notarized), so on another Mac, macOS asks for confirmation the first time it is opened
+(Control-click → Open).
+
+For development, `swift run` opens the app straight from the build.
 
 ## Privacy and safety
 
@@ -79,12 +89,44 @@ signed ad hoc, so macOS asks for confirmation the first time it is opened on ano
 
 ## Configuration
 
-(Every setting, what it does and its default, once there are any. Planned groups: General,
-Renamer, Duplicates, Safety.)
+Settings (⌘,) has these options; Reset to defaults is at the bottom of Scanning.
+
+**Scanning** (used when a folder is added)
+
+| Setting | Default | What it does |
+|---|---|---|
+| Scan subfolders | on | Adds files in all folders below the one you add. |
+| Include hidden files | off | Also adds files and folders whose names start with a dot. |
+| Look inside packages | off | Off: apps, Photos libraries and other packages are one item. On: their contents are listed (they stay protected). |
+| Follow symbolic links | off | Off: links are listed as links. On: the folders and files they point to are scanned (each only once). |
+| Add folders as items | off | Lists the subfolders themselves too, so they can be renamed. |
+| Extension | Last part (tar.gz as one) | What counts as the extension: the last part (with `tar.gz`, `tar.bz2`, `tar.xz`, `tar.zst` kept whole), always only the last part, or everything after the first dot. |
+
+**Safety**
+
+| Setting | Default | What it does |
+|---|---|---|
+| Protected folders | Protect `/System`, `/Library`, `/usr`, `/bin`, `/sbin`, `/private`, `/Applications`, `~/Library`; allow `~/Library/Mobile Documents` (iCloud Drive) and `~/Library/CloudStorage` (Dropbox, OneDrive …) | Nothing inside a protected folder can be renamed or removed. The most specific entry wins. The contents of apps and Photos/Music/TV libraries are always protected. |
+
+Note that `/private` includes `/tmp` and `/var`: files there show as protected unless you allow
+that folder.
 
 ## How to
 
-(A short how-to for each main task, once the app does something.)
+**Add files.** Drop files or folders on the window or the Dock icon, use Add Files… (⌘O), or
+Control-click a folder in Finder → Open With → renamer. Folders are scanned with the Scanning
+settings; the status bar shows progress and a Cancel button. Adding the same file twice lists it
+once.
+
+**Inspect a file.** Select it and press ⌥⌘I (or the inspector button) for its folder, kind, size,
+dates, and for images the dimensions, capture date and camera. The Status chips say whether a file
+is protected (and by which entry), read-only, a link, or in iCloud but not downloaded.
+
+**Remove rows.** Select rows and press Delete, or use the − button; Clear List empties the list.
+This only changes the list: files on disk are never touched.
+
+**When something can't be read.** The status bar shows "N could not be read"; click it for the
+paths and reasons (usually permissions or macOS privacy settings).
 
 ## Tests
 
