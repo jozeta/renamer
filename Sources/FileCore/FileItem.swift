@@ -48,7 +48,9 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         let isSymlink = values.isSymbolicLink ?? false
         let isDirectory = (values.isDirectory ?? false) && !isSymlink
         let downloadStatus = values.ubiquitousItemDownloadingStatus
-        let isPlaceholder = (values.isUbiquitousItem ?? false) && downloadStatus != nil && downloadStatus != .current
+        // Only "not downloaded" means the contents are missing; "downloaded" is a local copy with a
+        // newer version in the cloud, and it can be read.
+        let isPlaceholder = (values.isUbiquitousItem ?? false) && downloadStatus == .notDownloaded
 
         return FileItem(
             url: fileURL,

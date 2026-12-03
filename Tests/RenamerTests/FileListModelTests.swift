@@ -51,6 +51,20 @@ final class FileListModelTests: XCTestCase {
         XCTAssertEqual(model.items.count, 1)
     }
 
+    func testAddingDuringAScanKeepsTheEarlierScan() async throws {
+        let big = folder.appendingPathComponent("big")
+        try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
+        for index in 0..<5_000 {
+            FileManager.default.createFile(atPath: big.appendingPathComponent("f\(index)").path, contents: nil)
+        }
+        makeFile("extra.txt", bytes: 1)
+        let model = FileListModel()
+        model.add([big], options: ScanOptions())
+        model.add([folder.appendingPathComponent("extra.txt")], options: ScanOptions())
+        await waitUntilIdle(model, timeout: 30)
+        XCTAssertEqual(model.items.count, 5_001)
+    }
+
     func testRemoveAndClear() async {
         makeFile("a.txt", bytes: 1)
         makeFile("b.txt", bytes: 1)

@@ -159,6 +159,28 @@ final class ScannerTests: XCTestCase {
         XCTAssertEqual(result.finished.first?.issues, 1)
     }
 
+    func testDepthLimitDoesNotReadFoldersBeyondIt() async {
+        temp.file("d/top.txt")
+        temp.file("d/locked/inner.txt")
+        let locked = temp.url.appendingPathComponent("d/locked")
+        chmod(locked.path, 0)
+        defer { chmod(locked.path, 0o755) }
+        var options = ScanOptions()
+        options.recursive = false
+        let result = await scan([temp.url.appendingPathComponent("d")], options)
+        XCTAssertEqual(result.names, ["top.txt"])
+        XCTAssertTrue(result.issues.isEmpty, "a folder below the limit must not be read: \(result.issues)")
+        options.includeFolders = true
+        await assertNames([temp.url.appendingPathComponent("d")], options, ["locked", "top.txt"])
+    }
+
+    func testHardLinksAreListedUnderEveryName() async throws {
+        let original = temp.file("h/photo.jpg", bytes: 4)
+        try FileManager.default.linkItem(at: original, to: temp.url.appendingPathComponent("h/copy.jpg"))
+        let result = await scan([temp.url.appendingPathComponent("h")])
+        XCTAssertEqual(result.names, ["copy.jpg", "photo.jpg"])
+    }
+
     func testMissingRootIsAnIssue() async {
         let result = await scan([temp.url.appendingPathComponent("gone")])
         XCTAssertTrue(result.items.isEmpty)

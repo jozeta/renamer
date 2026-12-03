@@ -37,8 +37,14 @@ final class NamePartsTests: XCTestCase {
         XCTAssertEqual(split("README"), NameParts(stem: "README", ext: ""))
     }
 
-    func testTrailingDot() {
-        XCTAssertEqual(split("name."), NameParts(stem: "name", ext: ""))
+    func testTrailingDotStaysInTheStem() {
+        // So the parts rebuild the exact name: "report." must not become "report".
+        XCTAssertEqual(split("name."), NameParts(stem: "name.", ext: ""))
+        for policy in ExtensionPolicy.allCases {
+            for name in ["name.", "a.b.", "x.tar.gz", ".zshrc", "README", "photo.backup.jpg"] {
+                XCTAssertEqual(split(name, policy).filename, name, "\(name) with \(policy)")
+            }
+        }
     }
 
     func testUnicodeKeptExactly() {

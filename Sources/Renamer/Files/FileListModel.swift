@@ -24,14 +24,19 @@ final class FileListModel {
     }
 
     private var known = Set<URL>()
+    /// The roots of the scan in progress.
+    private var activeRoots: [URL] = []
     private var scanTask: Task<Void, Never>?
     /// Bumped on cancel and clear, so events from a stopped scan are ignored.
     private var generation = 0
 
     /// Adds files and folders. Folders are scanned with `options`; already listed items are skipped.
-    /// Adding while a scan runs stops it and starts one over everything still to do.
+    /// Adding while a scan runs restarts it over the earlier roots and the new ones; items already
+    /// listed are skipped, so nothing the earlier scan found is lost or listed twice.
     func add(_ urls: [URL], options: ScanOptions) {
         guard !urls.isEmpty else { return }
+        let roots = isScanning ? activeRoots + urls.filter { !activeRoots.contains($0) } : urls
+        activeRoots = roots
         scanTask?.cancel()
         generation += 1
         let current = generation
@@ -39,18 +44,20 @@ final class FileListModel {
         state = .scanning(progress)
 
         scanTask = Task { [weak self] in
-            for await event in Scanner(options: options).scan(urls) {
+            for await event in Scanner(options: options).scan(roots) {
                 guard let self, self.generation == current else { return }
                 switch event {
                 case .items(let batch):
                     self.append(batch)
                 case .issue(let issue):
-                    self.issues.append(issue)
+                    // A restarted scan meets the same problems again; list each once.
+                    if !self.issues.contains(issue) { self.issues.append(issue) }
                 case .progress(let update):
                     progress = update
                     self.state = .scanning(progress)
                 case .finished(let final):
                     self.state = .finished(final)
+                    self.activeRoots = []
                 }
             }
         }
@@ -61,6 +68,7 @@ final class FileListModel {
         scanTask?.cancel()
         scanTask = nil
         generation += 1
+        activeRoots = []
         state = .finished(currentProgress)
     }
 
@@ -77,6 +85,7 @@ final class FileListModel {
         items = []
         issues = []
         known = []
+        activeRoots = []
         totalSize = 0
         state = .idle
     }

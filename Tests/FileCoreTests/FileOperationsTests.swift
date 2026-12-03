@@ -77,6 +77,34 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(temp.names(), ["a.txt"])
     }
 
+    func testDenyRuleOnTargetWinsOverAllowOnSource() async {
+        let source = temp.file("tmp")
+        let guarded = FileOperations(protected: ProtectedPaths(rules: [
+            PathRule(path: temp.url.path, kind: .allow),
+            PathRule(path: temp.url.appendingPathComponent("release").path, kind: .deny),
+        ]))
+        let result = await guarded.rename(source, to: "release")
+        guard case .failure(.protected) = result else { return XCTFail("expected protected, got \(result)") }
+        XCTAssertEqual(temp.names(), ["tmp"])
+    }
+
+    func testRefusesToRenameAFolderHoldingAProtectedFolder() async {
+        temp.file("Finance/Taxes/2024.pdf")
+        let guarded = FileOperations(protected: ProtectedPaths(rules: [
+            PathRule(path: temp.url.appendingPathComponent("Finance/Taxes").path, kind: .deny),
+        ]))
+        let result = await guarded.rename(temp.url.appendingPathComponent("Finance"), to: "Finance-old")
+        guard case .failure(.protected) = result else { return XCTFail("expected protected, got \(result)") }
+        XCTAssertEqual(temp.names(), ["Finance"])
+    }
+
+    func testRenamingAFolderAboveALibraryIsAllowed() async {
+        temp.file("Pictures/Photos Library.photoslibrary/database/x")
+        let result = await operations.rename(temp.url.appendingPathComponent("Pictures"), to: "Old")
+        // Renaming the folder above a library is fine: the library moves intact.
+        XCTAssertNoThrow(try result.get())
+    }
+
     func testUnchangedNameIsANoOp() async throws {
         let source = temp.file("same.txt")
         let result = try await operations.rename(source, to: "same.txt").get()

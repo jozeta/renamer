@@ -10,9 +10,15 @@ final class AppSettings {
 
     var scanOptions: ScanOptions { didSet { save(scanOptions, as: Keys.scanOptions) } }
     var extensionPolicy: ExtensionPolicy { didSet { defaults.set(extensionPolicy.rawValue, forKey: Keys.extensionPolicy) } }
-    var protectedRules: [PathRule] { didSet { save(protectedRules, as: Keys.protectedRules) } }
+    var protectedRules: [PathRule] {
+        didSet {
+            save(protectedRules, as: Keys.protectedRules)
+            protectedPaths = ProtectedPaths(rules: protectedRules)
+        }
+    }
 
-    var protectedPaths: ProtectedPaths { ProtectedPaths(rules: protectedRules) }
+    /// Built once per change of the rules (it resolves every rule's path), not on every lookup.
+    private(set) var protectedPaths: ProtectedPaths
 
     private enum Keys {
         static let scanOptions = "scanOptions"
@@ -24,7 +30,9 @@ final class AppSettings {
         self.defaults = defaults
         scanOptions = Self.load(ScanOptions.self, from: defaults, key: Keys.scanOptions) ?? ScanOptions()
         extensionPolicy = defaults.string(forKey: Keys.extensionPolicy).flatMap(ExtensionPolicy.init) ?? .lastWithCompound
-        protectedRules = Self.load([PathRule].self, from: defaults, key: Keys.protectedRules) ?? ProtectedPaths.defaultRules()
+        let rules = Self.load([PathRule].self, from: defaults, key: Keys.protectedRules) ?? ProtectedPaths.defaultRules()
+        protectedRules = rules
+        protectedPaths = ProtectedPaths(rules: rules)
     }
 
     func resetToDefaults() {

@@ -32,7 +32,9 @@ public struct NameParts: Equatable, Hashable, Sendable {
         let body = leadingDot ? String(filename.dropFirst()) : filename
         let prefix = leadingDot ? "." : ""
 
-        guard let lastDot = body.lastIndex(of: ".") else {
+        // No dot, or a trailing dot ("report."): no extension, and the stem keeps the whole name so
+        // the parts rebuild it exactly.
+        guard let lastDot = body.lastIndex(of: "."), body.index(after: lastDot) != body.endIndex else {
             return NameParts(stem: filename, ext: "")
         }
 

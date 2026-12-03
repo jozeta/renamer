@@ -33,7 +33,7 @@ public struct ProtectedPaths: Sendable {
             let path = rule.path
             let expanded = path == "~" || path.hasPrefix("~/") ? home.path + path.dropFirst() : path
             // Canonicalized like the paths being checked, so /var/x and /private/var/x are the same rule.
-            return (Self.components(of: Self.canonicalPath(URL(fileURLWithPath: expanded))), rule)
+            return (Self.components(of: Self.resolvedPath(URL(fileURLWithPath: expanded).standardizedFileURL.path)), rule)
         }
     }
 
@@ -46,7 +46,7 @@ public struct ProtectedPaths: Sendable {
 
     /// The rule that decides this item, if any. A sealed package's contents get a synthetic deny rule.
     public func protection(for url: URL) -> PathRule? {
-        let target = Self.components(of: Self.canonicalPath(url))
+        let target = Self.components(of: Self.itemPath(url))
 
         // Contents of a sealed package: any ancestor (not the item itself) is such a package.
         for (index, component) in target.dropLast().enumerated() {
@@ -62,17 +62,36 @@ public struct ProtectedPaths: Sendable {
             .rule
     }
 
+    /// A deny rule strictly inside this folder, if any. Renaming or removing the folder would move
+    /// that protected folder out from under its rule, so callers refuse it.
+    public func protectedDescendant(of url: URL) -> PathRule? {
+        let folder = Self.components(of: Self.itemPath(url))
+        return resolved.first {
+            $0.rule.kind == .deny && $0.components.count > folder.count && $0.components.starts(with: folder)
+        }?.rule
+    }
+
     public func isProtected(_ url: URL) -> Bool {
         protection(for: url)?.kind == .deny
     }
 
     // MARK: Path handling
 
-    /// The real path: symlinks resolved where the item exists, and the /var, /tmp and /etc aliases
+    /// Where an item really is: its parent folder with symlinks resolved, plus its own name as is.
+    /// A symbolic link is judged by where it sits, not by where it points, because renaming or
+    /// removing it changes the link, not its target.
+    static func itemPath(_ url: URL) -> String {
+        let path = url.standardizedFileURL.path
+        guard path != "/" else { return path }
+        let parent = resolvedPath((path as NSString).deletingLastPathComponent)
+        let name = (path as NSString).lastPathComponent
+        return parent == "/" ? "/" + name : parent + "/" + name
+    }
+
+    /// The real path with every symlink resolved where it exists, and the /var, /tmp and /etc aliases
     /// of /private expanded where it doesn't. (Foundation's resolvingSymlinksInPath strips /private,
     /// which is the opposite of what a rule on /private needs.)
-    static func canonicalPath(_ url: URL) -> String {
-        let path = url.standardizedFileURL.path
+    static func resolvedPath(_ path: String) -> String {
         if let real = realpath(path, nil) {
             defer { free(real) }
             return String(cString: real)

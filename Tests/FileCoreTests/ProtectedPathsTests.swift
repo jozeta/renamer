@@ -62,6 +62,33 @@ final class ProtectedPathsTests: XCTestCase {
         XCTAssertTrue(viaAlias.isProtected(url("/var/db/x")))
     }
 
+    func testSymlinkIsJudgedByWhereItIsNotWhereItPoints() throws {
+        let temp = TempDir()
+        defer { temp.remove() }
+        let guarded = temp.dir("Guarded")
+        let open = temp.dir("Open")
+        let paths = ProtectedPaths(rules: [PathRule(path: guarded.path, kind: .deny)], home: home)
+        // A link inside the protected folder that points outside it is protected…
+        let inside = guarded.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: inside, withDestinationURL: open)
+        XCTAssertTrue(paths.isProtected(inside))
+        // …and a link outside that points into it is not.
+        let outside = open.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: outside, withDestinationURL: guarded)
+        XCTAssertFalse(paths.isProtected(outside))
+    }
+
+    func testFindsProtectedFoldersInsideAFolder() {
+        let paths = ProtectedPaths(rules: [
+            PathRule(path: "~/Documents/Finance/Taxes", kind: .deny),
+            PathRule(path: "~/Documents/Open", kind: .allow),
+        ], home: home)
+        XCTAssertEqual(paths.protectedDescendant(of: url("/Users/test/Documents/Finance"))?.path,
+                       "~/Documents/Finance/Taxes")
+        XCTAssertNil(paths.protectedDescendant(of: url("/Users/test/Documents/Open")))
+        XCTAssertNil(paths.protectedDescendant(of: url("/Users/test/Documents/Finance/Taxes/2024")))
+    }
+
     func testNoRulesProtectsNothingButPackageContents() {
         let none = ProtectedPaths(rules: [], home: home)
         XCTAssertFalse(none.isProtected(url("/System/x")))

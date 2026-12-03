@@ -42,7 +42,10 @@ public actor FileOperations {
         let sourcePath = source.path
         let targetPath = (folder.hasSuffix("/") ? folder : folder + "/") + newName
         let target = URL(fileURLWithPath: targetPath)
-        if let rule = protected.protection(for: source) ?? protected.protection(for: target), rule.kind == .deny {
+        // Both ends must be allowed, and a folder may not carry a protected folder away with it.
+        let denied = [protected.protection(for: source), protected.protection(for: target)]
+            .compactMap { $0 }.first { $0.kind == .deny }
+        if let rule = denied ?? protected.protectedDescendant(of: source) {
             return .failure(.protected(rule))
         }
         let currentName = (try? source.resourceValues(forKeys: [.nameKey]).name) ?? source.lastPathComponent
@@ -56,7 +59,10 @@ public actor FileOperations {
             let temporaryPath = (folder.hasSuffix("/") ? folder : folder + "/") + ".renamer-\(UUID().uuidString)"
             if let error = Self.move(sourcePath, to: temporaryPath) { return .failure(error) }
             if let error = Self.move(temporaryPath, to: targetPath) {
-                _ = Self.move(temporaryPath, to: sourcePath)
+                if Self.move(temporaryPath, to: sourcePath) != nil {
+                    // Say where the file is now, so it can be found and recovered.
+                    return .failure(.system("\(error.message) The file was left as “\(temporaryPath)”."))
+                }
                 return .failure(error)
             }
             return .success(target)

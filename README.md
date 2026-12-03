@@ -97,7 +97,7 @@ Settings (⌘,) has these options; Reset to defaults is at the bottom of Scannin
 |---|---|---|
 | Scan subfolders | on | Adds files in all folders below the one you add. |
 | Include hidden files | off | Also adds files and folders whose names start with a dot. |
-| Look inside packages | off | Off: apps, Photos libraries and other packages are one item. On: their contents are listed (they stay protected). |
+| Look inside packages | off | Off: apps, Photos libraries and other packages are one item. On: their contents are listed. The contents of apps and Photos, Music and TV libraries stay protected; other packages follow the protected-folder rules. |
 | Follow symbolic links | off | Off: links are listed as links. On: the folders and files they point to are scanned (each only once). |
 | Add folders as items | off | Lists the subfolders themselves too, so they can be renamed. |
 | Extension | Last part (tar.gz as one) | What counts as the extension: the last part (with `tar.gz`, `tar.bz2`, `tar.xz`, `tar.zst` kept whole), always only the last part, or everything after the first dot. |

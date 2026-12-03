@@ -35,8 +35,9 @@ private struct Walk {
     var progress = ScanProgress()
     var batch: [FileItem] = []
     var lastProgress = Date.distantPast
-    /// Folders and files already seen, by (volume, file ID): breaks symlink loops, avoids duplicates.
+    /// Folders (and followed link targets) already seen, by (volume, file ID): breaks symlink loops.
     var visited = Set<String>()
+    var emittedPaths = Set<String>()
 
     init(options: ScanOptions, continuation: AsyncStream<ScanEvent>.Continuation) {
         self.options = options
@@ -84,8 +85,6 @@ private struct Walk {
         }
 
         let childDepth = depth + 1
-        if let maxDepth = options.effectiveMaxDepth, childDepth > maxDepth { return }
-
         for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             if Task.isCancelled { return }
             handle(child, depth: childDepth, stack: &stack)
@@ -105,6 +104,9 @@ private struct Walk {
         } else if item.isDirectory && !(item.isPackage && !options.descendIntoPackages) {
             if isExcluded(item.url) { return }
             if options.includeFolders { emit(item) }
+            // Folders at the depth limit are listed (if asked) but never read: reading them could
+            // fail or trigger a privacy prompt for a folder the user didn't ask to scan.
+            guard canDescend(from: depth) else { return }
             markVisited(item)
             stack.append((item.url, depth))
         } else {
@@ -119,7 +121,7 @@ private struct Walk {
         guard !wasVisited(item) else { return }
         markVisited(item)
         if item.isDirectory && !(item.isPackage && !options.descendIntoPackages) {
-            if isExcluded(item.url) { return }
+            if isExcluded(item.url) || !canDescend(from: depth) { return }
             stack.append((item.url, depth))
         } else {
             consider(item)
@@ -128,10 +130,8 @@ private struct Walk {
 
     /// Applies the file filters, then emits.
     private mutating func consider(_ item: FileItem) {
-        if !item.isSymlink && !item.isDirectory {
-            if wasVisited(item) { return }
-            markVisited(item)
-        }
+        // Deduplicated by path, not by inode: hard links are separate names that can each be renamed.
+        guard emittedPaths.insert(item.url.path).inserted else { return }
         let ext = item.nameParts().ext.lowercased()
         let lastExt = item.url.pathExtension.lowercased()
         if !includeExtensions.isEmpty && !includeExtensions.contains(ext) && !includeExtensions.contains(lastExt) {
@@ -188,6 +188,10 @@ private struct Walk {
 
     private mutating func markVisited(_ item: FileItem) {
         if let key = key(item) { visited.insert(key) }
+    }
+
+    private func canDescend(from depth: Int) -> Bool {
+        options.effectiveMaxDepth.map { depth < $0 } ?? true
     }
 
     private func isExcluded(_ url: URL) -> Bool {

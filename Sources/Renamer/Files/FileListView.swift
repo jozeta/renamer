@@ -10,6 +10,9 @@ struct FileListView: View {
     @State private var sortOrder = [KeyPathComparator(\FileItem.name, comparator: .localizedStandard)]
 
     private var sortedItems: [FileItem] { model.items.sorted(using: sortOrder) }
+    private var extensionSort: KeyPathComparator<FileItem> {
+        KeyPathComparator(\FileItem.self, comparator: ExtensionComparator(policy: settings.extensionPolicy))
+    }
 
     var body: some View {
         Group {
@@ -61,7 +64,7 @@ struct FileListView: View {
                 .help(item.url.path)
             }
             .width(min: 160, ideal: 300)
-            TableColumn("Extension", value: \.extensionForSort) { item in
+            TableColumn("Extension", sortUsing: extensionSort) { item in
                 Text(item.nameParts(settings.extensionPolicy).ext).foregroundStyle(.secondary)
             }
             .width(min: 50, ideal: 70)
@@ -141,8 +144,28 @@ struct StatusChips: View {
     }
 }
 
+/// Sorts by the extension as shown, which depends on the Extension setting.
+struct ExtensionComparator: SortComparator, Hashable {
+    var policy: ExtensionPolicy
+    var order: SortOrder = .forward
+
+    func compare(_ lhs: FileItem, _ rhs: FileItem) -> ComparisonResult {
+        let result = lhs.nameParts(policy).ext.localizedStandardCompare(rhs.nameParts(policy).ext)
+        return order == .forward ? result : result.reversed
+    }
+}
+
+private extension ComparisonResult {
+    var reversed: ComparisonResult {
+        switch self {
+        case .orderedAscending: .orderedDescending
+        case .orderedDescending: .orderedAscending
+        case .orderedSame: .orderedSame
+        }
+    }
+}
+
 extension FileItem {
-    var extensionForSort: String { url.pathExtension.lowercased() }
     var createdForSort: Date { created ?? .distantPast }
     var modifiedForSort: Date { modified ?? .distantPast }
 }
