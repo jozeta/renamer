@@ -120,15 +120,15 @@ Test `Tests/DuplicateEngineTests/SimilarityTests.swift`, `Tests/DuplicateEngineT
 
 **Interfaces:**
 - Produces: `public struct ScoringConfiguration: Codable, Sendable, Equatable` (weights: `sameName 60`,
-  `similarName 45`, `sameSize 35`, `similarSize 10`, `sameType 5`, `sameDates 10`, `sameImageSize 10`,
-  `sameEXIF 20`; `minimumScore 50`; `dateTolerance 2 s`; `nameThreshold 0.85`); `public struct MatchScorer { init(_ config:); func score(_ a: FileItem, _ b: FileItem, metadata: (URL) -> ImageMetadata?) -> PairScore? }`
+  `similarName 50`, `sameSize 35`, `similarSize 10`, `sameType 5`, `sameDates 10`, `sameImageSize 10`,
+  `sameCapture 20`; `minimumScore 50`; `dateTolerance 2 s`; `nameThreshold 0.85`); `public struct MatchScorer { init(_ config:); func score(_ a: FileItem, _ b: FileItem, metadata: (URL) -> ImageMetadata?) -> PairScore? }`
   (`PairScore { a: URL; b: URL; score: Int; evidence: [Evidence] }`, total = min(99, sum)); `public enum ScoreCategory { static func of(_ score: Int) -> String }`;
   `public enum Grouping { static func likelyRelated(_ pairs: [PairScore], items: [URL: FileItem], excluding identical: Set<URL>) -> [DuplicateGroup] }`
   (union-find; group score = lowest pairwise score; kind `.likelyRelated`).
 - [ ] **Step 1: Failing tests:** same normalized name + same size → ≥ 90 and ≤ 99 with evidence
   naming both; similar name only → 50–74; different everything → nil; heuristic never 100 even when
   every weight applies; explanation strings contain observed values (e.g. "4032×3024"); A–B 90,
-  B–C 60 → one group of 3 with score 60; files already in identical groups are left out of related groups.
+  B–C 60 → one group of 3 with score 60; pairs inside one identical group are left out (a file with an exact copy can still be related to a third file); names differing only in digits (IMG_0001 / IMG_0002, Chapter 1 / 2) get no name points.
 - [ ] **Step 2–4; Step 5:** commit `Score matches with evidence and group them`.
 
 ### Task 6: The scan pipeline (DuplicateEngine)
