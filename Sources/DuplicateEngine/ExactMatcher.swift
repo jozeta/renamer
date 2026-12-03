@@ -136,6 +136,8 @@ public struct ExactMatcher: Sendable {
                 let full = try reader.full(item.url, algorithm: algorithm, isCancelled: { Task.isCancelled })
                 cache?.store(item, algorithm: algorithm, partial: nil, full: full)
                 return Outcome(item: item, hash: full, issue: nil)
+            case .images:
+                return Outcome(item: item, hash: nil, issue: nil) // VisualMatcher's stage; never asked for here
             }
         } catch is CancellationError {
             throw CancellationError()

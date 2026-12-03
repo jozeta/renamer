@@ -12,17 +12,39 @@ public struct DuplicateScanOptions: Codable, Sendable, Equatable {
     /// Files read at the same time.
     public var concurrency = 4
     public var scoring = ScoringConfiguration()
+    /// Compare images by what they show (perceptual hashes).
+    public var findSimilarImages = true
+    public var imageAlgorithm: PerceptualAlgorithm = .dct
 
     public init() {}
+
+    /// Keys missing from settings saved by an earlier version keep their defaults.
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T {
+            try container.decodeIfPresent(T.self, forKey: key) ?? fallback
+        }
+        algorithm = try value(.algorithm, algorithm)
+        findExact = try value(.findExact, findExact)
+        findSimilarNames = try value(.findSimilarNames, findSimilarNames)
+        minimumSize = try value(.minimumSize, minimumSize)
+        includeEmptyFiles = try value(.includeEmptyFiles, includeEmptyFiles)
+        concurrency = try value(.concurrency, concurrency)
+        scoring = try value(.scoring, scoring)
+        findSimilarImages = try value(.findSimilarImages, findSimilarImages)
+        imageAlgorithm = try value(.imageAlgorithm, imageAlgorithm)
+    }
 }
 
 public enum ScanStage: String, Sendable {
-    case collecting, hashing, comparingNames, grouping
+    case collecting, hashing, comparingImages, comparingNames, grouping
 
     public var title: String {
         switch self {
         case .collecting: "Collecting files"
         case .hashing: "Comparing contents"
+        case .comparingImages: "Comparing images"
         case .comparingNames: "Comparing names and details"
         case .grouping: "Grouping"
         }
@@ -63,11 +85,14 @@ public struct DuplicateScan: Sendable {
     public let options: DuplicateScanOptions
     let cache: HashCache?
     let reader: any HashReader
+    let pixels: any PixelReader
 
-    public init(options: DuplicateScanOptions, cache: HashCache?, reader: any HashReader = SystemHashReader()) {
+    public init(options: DuplicateScanOptions, cache: HashCache?, reader: any HashReader = SystemHashReader(),
+                pixels: any PixelReader = SystemPixelReader()) {
         self.options = options
         self.cache = cache
         self.reader = reader
+        self.pixels = pixels
     }
 
     public func run(_ items: [FileItem]) -> AsyncStream<DuplicateScanEvent> {
@@ -100,23 +125,40 @@ public struct DuplicateScan: Sendable {
             skipped = exact.skippedPlaceholders
         }
 
+        let identical = groups.filter { $0.kind == .identical }
+        let byURL = Dictionary(files.map { ($0.url, $0) }) { first, _ in first }
+        var visual: [PairScore] = []
+        if options.findSimilarImages {
+            send(.stage(.comparingImages))
+            let matcher = VisualMatcher(algorithm: options.imageAlgorithm, configuration: options.scoring, cache: cache,
+                                        concurrency: options.concurrency, reader: pixels)
+            let found = try await matcher.pairs(files, identical: identical) { send(.progress($0)) }
+            visual = found.pairs
+            issues += found.issues
+        }
+
         var warnings: [String] = []
+        var related: [PairScore] = []
         if options.findSimilarNames {
             send(.stage(.comparingNames))
             let named = files.filter { $0.size > 0 }
             let (pairs, blockWarnings) = Blocking().candidatePairs(named)
             warnings = blockWarnings
-            let scored = try score(pairs, of: named)
-            send(.stage(.grouping))
-            let byURL = Dictionary(named.map { ($0.url, $0) }) { first, _ in first }
-            groups += Grouping.likelyRelated(scored, items: byURL, identical: groups.filter { $0.kind == .identical })
+            // A pair that looks alike is shown once, as visually similar (its names are in its evidence).
+            let alike = Set(visual.flatMap { [Self.key($0.first, $0.second), Self.key($0.second, $0.first)] })
+            related = try score(pairs, of: named).filter { !alike.contains(Self.key($0.first, $0.second)) }
         }
+        send(.stage(.grouping))
+        groups += Grouping.groups(visual, kind: .visuallySimilar, items: byURL, identical: identical)
+        groups += Grouping.groups(related, kind: .likelyRelated, items: byURL, identical: identical)
         try Task.checkCancellation()
 
         let saving = groups.filter { $0.kind == .identical }.reduce(Int64(0)) { $0 + $1.potentialSaving }
         return DuplicateResult(groups: Self.ordered(groups), issues: issues, warnings: warnings, filesCompared: files.count,
                                potentialSaving: saving, skippedPlaceholders: skipped)
     }
+
+    private static func key(_ lhs: URL, _ rhs: URL) -> String { lhs.path + "\u{0}" + rhs.path }
 
     private func score(_ pairs: [CandidatePair], of files: [FileItem]) throws -> [PairScore] {
         let scorer = MatchScorer(options.scoring)
@@ -171,6 +213,8 @@ public extension DuplicateScanOptions {
         scoring.minimumScore = min(max(scoring.minimumScore, 1), 99)
         scoring.dateTolerance = min(max(scoring.dateTolerance, 0), 86_400)
         scoring.nameThreshold = min(max(scoring.nameThreshold, 0.5), 1)
+        scoring.imageDistance = min(max(scoring.imageDistance, 0), 20)
+        scoring.visualBase = min(max(scoring.visualBase, 50), 98)
         options.scoring = scoring
         return options
     }

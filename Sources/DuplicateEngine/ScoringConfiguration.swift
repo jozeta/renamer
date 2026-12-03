@@ -23,8 +23,35 @@ public struct ScoringConfiguration: Codable, Sendable, Equatable {
     public var dateTolerance: TimeInterval = 2
     /// 0…1: how alike two names must be to count as similar.
     public var nameThreshold = 0.85
+    /// Images whose perceptual hashes differ in at most this many of 64 bits are visually similar.
+    public var imageDistance = 8
+    /// The score of two visually similar images with identical hashes, before names and details;
+    /// each differing bit takes one point off.
+    public var visualBase = 92
 
     public init() {}
+
+    /// Keys missing from settings saved by an earlier version keep their defaults.
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T {
+            try container.decodeIfPresent(T.self, forKey: key) ?? fallback
+        }
+        sameName = try value(.sameName, sameName)
+        similarName = try value(.similarName, similarName)
+        sameSize = try value(.sameSize, sameSize)
+        similarSize = try value(.similarSize, similarSize)
+        sameType = try value(.sameType, sameType)
+        sameDates = try value(.sameDates, sameDates)
+        sameImageSize = try value(.sameImageSize, sameImageSize)
+        sameCapture = try value(.sameCapture, sameCapture)
+        minimumScore = try value(.minimumScore, minimumScore)
+        dateTolerance = try value(.dateTolerance, dateTolerance)
+        nameThreshold = try value(.nameThreshold, nameThreshold)
+        imageDistance = try value(.imageDistance, imageDistance)
+        visualBase = try value(.visualBase, visualBase)
+    }
 }
 
 /// The categories scores are shown in.

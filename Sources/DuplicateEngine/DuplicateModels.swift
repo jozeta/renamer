@@ -109,7 +109,8 @@ public struct DuplicateGroup: Identifiable, Sendable {
 
 /// How far hashing has got.
 public struct HashProgress: Sendable, Equatable {
-    public enum Stage: String, Sendable { case partial, full }
+    /// The quick check (start and end), the full content, or images (perceptual hashes).
+    public enum Stage: String, Sendable { case partial, full, images }
     public let stage: Stage
     public let done: Int
     public let total: Int
