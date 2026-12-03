@@ -35,7 +35,8 @@ which is the easiest way to drive the app in a check.
 - `Sources/History/`: operation journal, undo and Trash-restore planning
 - `Sources/Renamer/`: the SwiftUI app; `DesignSystem/LadaGlass.swift` is the copied Låda Glass file;
   `Files/` (list and preview table), `Renamer/` (pipeline editor, step editor, confirmation),
-  `History/` (history, undo, recovery banner), `Settings/`
+  `Duplicates/` (setup, progress, results, comparison), `History/` (history, undo, recovery
+  banner), `Settings/`
 - `Tests/<Target>Tests/`: XCTest per target
 
 Engines never import SwiftUI or AppKit; the app never touches the file system except through
@@ -72,6 +73,10 @@ FileCore.
   `createDirectory(at:)` stores names decomposed (NFD); to make an NFC name in a
   test use `mkdir` or `open` with a path string. Journal entries record each item's (device, inode);
   recovery and undo go by it, not by the progress file or the name alone.
+- Gotchas learned in phase 3: the scan always scores pairs down to 50 and the minimum score is a
+  display filter, so lowering it on the results needs no new scan; savings are claimed only for
+  identical groups (related files aren't copies); `NameNormalizer.stem` (strips `_001`) is only the
+  blocking key, scoring uses `copyStem` so numbered series stay apart.
 - Driving the app in a check: System Events' `entire contents` returns nothing for this window;
   walk `UI elements` recursively, select list rows with `set selected of row n` (lists in tree
   order: sidebar, steps, preview) and set text fields with `set value`. Temporary folders are

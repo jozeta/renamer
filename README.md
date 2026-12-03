@@ -3,8 +3,8 @@
 A native macOS power renamer and duplicate finder for people who manage large file collections:
 photos, video, documents, archives and source code.
 
-**Version:** 0.1.0 · **Status:** early development. Adding files, the Renamer and History work;
-the duplicate finder is being built (see the roadmap).
+**Version:** 0.1.0 · **Status:** early development. Adding files, the Renamer, History and finding
+duplicates work; removing duplicates comes next (see the roadmap).
 Started 2026-12-03.
 
 ## What it does
@@ -17,10 +17,11 @@ Started 2026-12-03.
 - **History:** every rename and undo is recorded with each file's old and new name. Undo shows
   what would go back before anything moves. If renamer stops in the middle of a rename (a crash,
   a power cut), it offers to roll back or finish the next time it starts.
-- **Duplicates** (in progress): scan folders and drives for identical files (SHA-256, with a size
-  filter and a hash cache) and for *likely related* files (similar names, metadata, visually
-  similar images). Every match gets a 0–100 score that explains itself; only identical content
-  scores 100. Remove duplicates by moving them to the Trash (default) with a full summary first.
+- **Duplicates:** search folders and drives for identical files (SHA-256, with a size filter and
+  a hash cache) and for *likely related* files (similar names, sizes, dates and photo details).
+  Every group gets a 0–100 score that explains itself point by point; only identical content
+  scores 100. A search never moves or deletes anything. (Coming next: choosing which copies to
+  remove, moved to the Trash with a full summary first, and visually similar images.)
 
 Native SwiftUI and AppKit, no third-party code, no network access.
 
@@ -33,6 +34,8 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 - Safe renaming: every item first gets a temporary name, then its new name, so swaps and cycles
   work; any failure puts every item back. Every step is written to a journal on disk first.
 - History with undo, and recovery of an interrupted rename at the next start.
+- Duplicates: identical files by size and hash (SHA-256, or SHA-1/MD5 for compatibility) with a
+  hash cache, and likely-related files by name and details, each scored with its evidence.
 - Adding files and folders by drop, ⌘O or Finder; file details; protected folders.
 
 The [design](docs/superpowers/specs/2026-12-03-renamer-design.md) describes the whole app. Older
@@ -44,7 +47,7 @@ versions are listed in [CHANGELOG.md](CHANGELOG.md).
 |---|---|---|
 | 1. Foundation | App window, sidebar, status bar, Settings, About, folder scanning, file metadata (incl. EXIF), protected folders, app bundle script | done (unreleased) |
 | 2. Renamer | Rename steps, tokens, regex, numbering, live preview, safe execution with rollback, crash recovery, undo, History | done (unreleased) |
-| 3. Duplicate finder | Exact hashing with cache, name/metadata/fuzzy matching, explained scores, grouping, comparison view | planned |
+| 3. Duplicate finder | Exact hashing with cache, name/metadata/fuzzy matching, explained scores, grouping, comparison view | done (unreleased) |
 | 4. File management | Selection rules, recommended keeper, live savings, Trash and restore, permanent delete | planned |
 | 5. Advanced | Perceptual image hashing, saved presets, CSV/JSON reports, performance on 100k+ files | planned |
 
@@ -62,6 +65,14 @@ versions are listed in [CHANGELOG.md](CHANGELOG.md).
   <tr>
     <td><img src="docs/screenshots/recovery.png" alt="Banner offering to roll back an interrupted rename" width="420"><br>After a crash mid-rename: roll back (recommended) or finish</td>
     <td><img src="docs/screenshots/settings-renamer.png" alt="Renamer settings" width="300"><br>Settings → Renamer: number digits, date format, numbering order, history</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/duplicates-dark.png" alt="Duplicates results with a likely-related group and its evidence" width="420"><br>Duplicates: groups with their scores, and for the selected group every pair with the points behind its score</td>
+    <td><img src="docs/screenshots/duplicates-light.png" alt="An identical group in light mode" width="420"><br>An identical group: same hash, score 100, and how much keeping one copy would free</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings-duplicates.png" alt="Duplicates settings" width="300"><br>Settings → Duplicates: what is compared, and the points per signal</td>
+    <td></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/settings-scanning.png" alt="Scanning settings" width="420"><br>Settings → Scanning: what a folder scan includes</td>
@@ -129,6 +140,18 @@ puts them all back.
 | Keep history for | 90 days | Finished operations older than this are removed when renamer starts. Unfinished ones are always kept. |
 
 The pipeline itself is remembered between launches.
+
+**Duplicates**
+
+| Setting | Default | What it does |
+|---|---|---|
+| Identical content | on, SHA-256 | Finds files with the same contents. SHA-1 and MD5 are offered only to match lists made by other tools. |
+| Likely related | on | Also groups files with similar names and details (see Scores below). |
+| Show from score | 50 | Likely-related groups scoring less are hidden; the results screen can change it too. Identical groups always show. |
+| Smallest file | Any size | Files smaller than this are left out (1 KB, 100 KB, 1 MB, 10 MB, 100 MB). |
+| Empty files | on | Lists zero-byte files as their own group. |
+| Files read at once | 4 | 1–16. More is faster on SSDs; 1–2 suits hard drives and network volumes. |
+| Scoring | see Scores | Points per signal: same name 60, similar name 50, name threshold 85 %, same size 35, similar size 10, same type 5, modified together 10, same image size 10, taken together 20. |
 
 **Safety**
 
@@ -223,7 +246,37 @@ attention, Interrupted, Undone) and each file's old and new name. Stored as JSON
 (recommended: every item back to its old name) or Finish (every item gets its new name). Show
 Details lists where each item is now.
 
-**Keyboard shortcuts.** ⌘O add files · ⌘R rename all · ⇧⌘R rename selected · ⌥⌘Z undo last
+**Find duplicates.** Open Duplicates (⌘2). Choose Folders and add the folders or drives to search
+(Add Folders…, or drop them), or search the files already in the Renamer list. Find Duplicates
+compares sizes first, then reads the start and end of files of the same size, then whole files
+only where those still match, so most files are never read in full. Hashes are cached in
+`~/Library/Application Support/renamer/hash-cache.sqlite` and reused while a file is unchanged.
+Cancel stops at once. Folder scans follow Settings → Scanning (subfolders, hidden files, packages).
+
+**Read the results.** Groups are listed with their score, file count, size and, for identical
+groups, how much keeping one copy would free ("up to": APFS clones already share storage). Show
+All, Identical or Likely Related, and set the lowest score shown. Select a group to see its files
+(with thumbnails for images on this Mac), the shared hash, and for likely-related groups every pair
+with each point of its score. Double-click a file, or Control-click → Show in Finder. Notes lists
+files that couldn't be read and other limits. A search changes nothing on disk.
+
+**Scores.** A score is how much evidence there is, not a probability.
+
+| Score | Category | Meaning |
+|---|---|---|
+| 100 | Exact | Identical content: the same full hash. Nothing else scores 100. |
+| 90–99 | Very high | e.g. the same name apart from " (1)" or " copy" and the same size |
+| 75–89 | High | e.g. a similar name and a similar size |
+| 50–74 | Possible | e.g. a similar name only |
+| below 50 | Low | not shown by default |
+
+Likely-related scores add up points (Settings → Duplicates → Scoring) and stop at 99. Names that
+differ only in their numbers (IMG_0001 and IMG_0002, Chapter 1 and Chapter 2) are a series, not
+similar. A group's score is its least similar pair, so a weak link is never hidden. Hard links (one
+file under two names) are one file, not duplicates. Files in iCloud or another cloud folder that
+aren't downloaded are never downloaded: they are compared by name and details only.
+
+**Keyboard shortcuts.** ⌘1 Renamer · ⌘2 Duplicates · ⌘3 History · ⌘O add files · ⌘R rename all · ⇧⌘R rename selected · ⌥⌘Z undo last
 rename · ⌥⌘I inspector · Delete remove rows from the list · ⌘, settings.
 
 **When something can't be read.** The status bar shows "N could not be read"; click it for the

@@ -4,6 +4,15 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+- Duplicates (⌘2): search folders, drives or the Renamer list for identical files (size, then
+  partial, then full SHA-256; SHA-1 and MD5 for compatibility) and likely-related files (names,
+  sizes, dates, photo details). Every group has a 0–100 score with its evidence; only identical
+  content scores 100. A comparison view shows each file and every pair's points.
+- A hash cache, so unchanged files aren't read again; cloud files that aren't downloaded are never
+  downloaded.
+- Settings → Duplicates: hash, what is compared, smallest file, empty files, files read at once and
+  the scoring points.
+- ⌘1, ⌘2 and ⌘3 switch between Renamer, Duplicates and History.
 - Renamer: a pipeline of rename steps (text, case, regex, numbering, template) with a live preview
   that strikes through removed text and highlights added text, and an All / Changed / Problems
   filter. The pipeline is remembered between launches.

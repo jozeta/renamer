@@ -57,12 +57,12 @@ Test `Tests/FileCoreTests/FileHasherTests.swift`, `Tests/FileCoreTests/HashCache
   `store(_ item: FileItem, algorithm:, partial: String?, full: String?)`, `removeMissing() -> Int` (entries whose file is gone; not `prune(keeping:)`, which would drop the cache of folders outside this scan), `count`;
   `public struct CachedHashes: Sendable, Equatable { partial: String?; full: String? }`.
   Key = volume ID + file ID + path; valid only while size and modification date match.
-- [ ] **Step 1: Failing tests:** SHA-256 of "abc" = `ba7816bf…15ad` and of an empty file =
+- [x] **Step 1: Failing tests:** SHA-256 of "abc" = `ba7816bf…15ad` and of an empty file =
   `e3b0c442…b855`; MD5/SHA-1 known vectors; partial hash equal for two 1 MiB files differing only
   at offset 512 KiB, full hash different; cancellation stops `full` with `CancellationError`;
   cache round-trip; changing the file's size or modification date invalidates the entry; a corrupt
   cache file is replaced by a new empty one (never crashes).
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add file hashing and the hash cache`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add file hashing and the hash cache`.
 
 ### Task 2: Exact duplicates (DuplicateEngine)
 
@@ -75,12 +75,12 @@ Test `Tests/DuplicateEngineTests/ExactMatcherTests.swift`
   `public enum MatchKind: String, Sendable { case identical, emptyFiles, likelyRelated, visuallySimilar }`;
   `public struct Evidence: Sendable, Equatable { criterion: String; observed: String; contribution: Int }`;
   `public struct ExactMatcher { init(algorithm:, cache: HashCache?, concurrency: Int); func groups(_ items: [FileItem], progress: @Sendable (HashProgress) -> Void) async throws -> (groups: [DuplicateGroup], hashes: [URL: String], issues: [ScanIssue]) }`.
-- [ ] **Step 1: Failing tests:** three copies of a file → one identical group of 3, score 100;
+- [x] **Step 1: Failing tests:** three copies of a file → one identical group of 3, score 100;
   same size different content → no group (Review Focus 1); zero-byte files → `.emptyFiles` group;
   placeholders skipped and reported; unreadable file → `ScanIssue`, rest still grouped; cached
   full hash used without reading (count reads with an injected reader); concurrency limit
   respected (max simultaneous reads ≤ limit, measured with an injected reader).
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Find exact duplicates by size and hash`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Find exact duplicates by size and hash`.
 
 ### Task 3: Collect and normalize (DuplicateEngine)
 
@@ -92,9 +92,9 @@ Test `Tests/DuplicateEngineTests/ExactMatcherTests.swift`
   volume+fileID; keeps the first); `public enum NameNormalizer { static func stem(_ name: String) -> String }`
   (lowercase, diacritics removed, separators `_ - .` → space, collapsed, suffixes ` (1)`, ` copy`,
   ` copy 2`, `_001`, `-1` stripped).
-- [ ] **Step 1: Failing tests:** hard link pair → one item (Review Focus 3); same URL twice → one;
+- [x] **Step 1: Failing tests:** hard link pair → one item (Review Focus 3); same URL twice → one;
   `"Résumé (1).PDF"` → `"resume"`; `"IMG_0001 copy 2.jpg"` → `"img 0001"`; `"report-final_v2"` stays `"report final v2"`.
-- [ ] **Step 2–4; Step 5:** commit `Collect unique files and normalize names`.
+- [x] **Step 2–4; Step 5:** commit `Collect unique files and normalize names`.
 
 ### Task 4: Similarity with blocking (DuplicateEngine)
 
@@ -108,10 +108,10 @@ Test `Tests/DuplicateEngineTests/SimilarityTests.swift`, `Tests/DuplicateEngineT
   (blocks: same normalized stem; shared first word ≥ 3 chars; pairs deduplicated. No size-bucket block:
   identical content is found by hashing, and size + type alone scores below 50. A block over
   `maxBlockSize` is compared only between `window` neighbours in name order, with a warning.)
-- [ ] **Step 1: Failing tests:** Levenshtein("kitten","sitting") = 1 − 3/7; Jaro-Winkler("MARTHA","MARHTA") ≈ 0.961;
+- [x] **Step 1: Failing tests:** Levenshtein("kitten","sitting") = 1 − 3/7; Jaro-Winkler("MARTHA","MARHTA") ≈ 0.961;
   Jaccard of `"holiday photo"` vs `"photo holiday 2"` = 2/3; blocking finds `"report.pdf"`/`"Report (1).pdf"`;
   never pairs an item with itself; a block of 2 000 names yields a warning and ≤ 500·499/2 pairs from it (Review Focus 4).
-- [ ] **Step 2–4; Step 5:** commit `Add name similarity with blocking`.
+- [x] **Step 2–4; Step 5:** commit `Add name similarity with blocking`.
 
 ### Task 5: Scoring and grouping (DuplicateEngine)
 
@@ -125,11 +125,11 @@ Test `Tests/DuplicateEngineTests/SimilarityTests.swift`, `Tests/DuplicateEngineT
   (`PairScore { a: URL; b: URL; score: Int; evidence: [Evidence] }`, total = min(99, sum)); `public enum ScoreCategory { static func of(_ score: Int) -> String }`;
   `public enum Grouping { static func likelyRelated(_ pairs: [PairScore], items: [URL: FileItem], excluding identical: Set<URL>) -> [DuplicateGroup] }`
   (union-find; group score = lowest pairwise score; kind `.likelyRelated`).
-- [ ] **Step 1: Failing tests:** same normalized name + same size → ≥ 90 and ≤ 99 with evidence
+- [x] **Step 1: Failing tests:** same normalized name + same size → ≥ 90 and ≤ 99 with evidence
   naming both; similar name only → 50–74; different everything → nil; heuristic never 100 even when
   every weight applies; explanation strings contain observed values (e.g. "4032×3024"); A–B 90,
   B–C 60 → one group of 3 with score 60; pairs inside one identical group are left out (a file with an exact copy can still be related to a third file); names differing only in digits (IMG_0001 / IMG_0002, Chapter 1 / 2) get no name points.
-- [ ] **Step 2–4; Step 5:** commit `Score matches with evidence and group them`.
+- [x] **Step 2–4; Step 5:** commit `Score matches with evidence and group them`.
 
 ### Task 6: The scan pipeline (DuplicateEngine)
 
@@ -142,10 +142,10 @@ Test `Tests/DuplicateEngineTests/SimilarityTests.swift`, `Tests/DuplicateEngineT
   `public struct DuplicateScan { init(options:, cache: HashCache?); func run(_ items: [FileItem]) -> AsyncStream<DuplicateScanEvent> }`
   (detached task; `onTermination` cancels; groups sorted by kind, then score, then saving).
   `potentialSaving` = per group, sum of sizes minus the largest (labelled "up to").
-- [ ] **Step 1: Failing tests:** a fixture folder (3 identical, 2 related names, 1 unique, 1 empty
+- [x] **Step 1: Failing tests:** a fixture folder (3 identical, 2 related names, 1 unique, 1 empty
   pair) gives 1 identical + 1 empty + 1 related group with the right saving; cancelling after the
   first `.stage` ends the stream without `.finished` (Review Focus 5); `findSimilarNames = false` gives no related groups.
-- [ ] **Step 2–4; Step 5:** commit `Run duplicate scans as a cancellable pipeline`.
+- [x] **Step 2–4; Step 5:** commit `Run duplicate scans as a cancellable pipeline`.
 
 ### Task 7: Duplicates UI
 
@@ -160,20 +160,20 @@ Test `Tests/RenamerTests/DuplicatesModelTests.swift`
 - Produces: `@MainActor @Observable final class DuplicatesModel` — `folders: [URL]`, `state`
   (`idle / scanning(stage, progress) / finished(DuplicateResult) / failed(String)`), `start()`, `cancel()`,
   `filter` (all / identical / related), `minimumScore`.
-- [ ] **Step 1: Failing tests:** model with a temp folder finishes with the expected groups;
+- [x] **Step 1: Failing tests:** model with a temp folder finishes with the expected groups;
   cancel returns to idle with no result; minimum score filter hides lower groups.
-- [ ] **Step 2–4:** fail, implement, pass.
-- [ ] **Step 5: UI:** setup (folder list with add/remove, "Use the files in the Renamer list",
+- [x] **Step 2–4:** fail, implement, pass.
+- [x] **Step 5: UI:** setup (folder list with add/remove, "Use the files in the Renamer list",
   Find Duplicates button), progress (`LGStateView(.loading)` with stage, files hashed of total,
   rate, Cancel), results: groups as rows (score chip: "100 Identical content" ok, 90–99 warn …,
   file count, total size, "up to N saved", explanation), expand to file rows (thumbnail for local
   images via QuickLookThumbnailing, never for placeholders; name, folder, size, modified, hash
   prefix); comparison view (inspector) for the selected group: every pair with its evidence table.
   Show in Finder in a context menu. Empty result: `LGStateView(.success, "No duplicates found")`.
-- [ ] **Step 6:** build, all tests, lint; run the app on a demo folder; screenshots light + dark.
-- [ ] **Step 7:** commit `Add the Duplicates section`.
+- [x] **Step 6:** build, all tests, lint; run the app on a demo folder; screenshots light + dark.
+- [x] **Step 7:** commit `Add the Duplicates section`.
 
 ### Task 8: Docs
 
-- [ ] README (Duplicates how-to, scores and categories explained, Settings → Duplicates table,
+- [x] README (Duplicates how-to, scores and categories explained, Settings → Duplicates table,
   screenshots), CHANGELOG Unreleased, CLAUDE.md layout. Standards check. Commit `Document the duplicate finder`.
