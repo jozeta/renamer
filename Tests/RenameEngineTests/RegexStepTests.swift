@@ -55,14 +55,19 @@ final class RegexStepTests: XCTestCase {
 
     /// The examples in the README must do what the README says.
     func testReadmeExamples() throws {
-        let examples: [(String, String, String, String)] = [
-            (#"^(\d{4})(\d{2})(\d{2}) "#, "$1-$2-$3_", "20240621 Beach", "2024-06-21_Beach"),
-            (#"(?<show>.+)\.S(?<s>\d+)E(?<e>\d+).*"#, "${show} ${s}x${e}", "Show.S01E02.1080p", "Show 01x02"),
-            (#"\s*\(\d+\)$"#, "", "report (2)", "report"),
-            (#"^(.+), (.+)$"#, "$2 $1", "Smith, Anna", "Anna Smith"),
+        struct Example {
+            let pattern: String, replacement: String, before: String, after: String
+        }
+        let examples = [
+            Example(pattern: #"^(\d{4})(\d{2})(\d{2}) "#, replacement: "$1-$2-$3_", before: "20240621 Beach", after: "2024-06-21_Beach"),
+            Example(pattern: #"(?<show>.+)\.S(?<s>\d+)E(?<e>\d+).*"#, replacement: "${show} ${s}x${e}",
+                    before: "Show.S01E02.1080p", after: "Show 01x02"),
+            Example(pattern: #"\s*\(\d+\)$"#, replacement: "", before: "report (2)", after: "report"),
+            Example(pattern: #"^(.+), (.+)$"#, replacement: "$2 $1", before: "Smith, Anna", after: "Anna Smith"),
         ]
-        for (pattern, replacement, before, after) in examples {
-            XCTAssertEqual(try RegexStep.replace(before, RegexOptions(pattern: pattern, replacement: replacement)), after, pattern)
+        for example in examples {
+            let options = RegexOptions(pattern: example.pattern, replacement: example.replacement)
+            XCTAssertEqual(try RegexStep.replace(example.before, options), example.after, example.pattern)
         }
     }
 }
