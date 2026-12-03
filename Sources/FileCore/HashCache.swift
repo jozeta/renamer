@@ -66,12 +66,34 @@ public final class HashCache: @unchecked Sendable {
 
     /// The cached hashes, or nil when there are none or the file changed since.
     public func lookup(_ item: FileItem, algorithm: HashAlgorithm) -> CachedHashes? {
+        lookup(item, key: algorithm.rawValue)
+    }
+
+    /// Records hashes for the file as it is now. A nil hash keeps one stored earlier for the same,
+    /// unchanged file.
+    public func store(_ item: FileItem, algorithm: HashAlgorithm, partial: String?, full: String?) {
+        store(item, key: algorithm.rawValue, partial: partial, full: full)
+    }
+
+    /// The cached perceptual hash of `kind` (such as "dct"), or nil when there is none or the file
+    /// changed since. Kept in the same table as content hashes, under their own key.
+    public func perceptual(_ item: FileItem, kind: String) -> UInt64? {
+        lookup(item, key: Self.perceptualKey(kind))?.full.flatMap { UInt64($0, radix: 16) }
+    }
+
+    public func storePerceptual(_ item: FileItem, kind: String, hash: UInt64) {
+        store(item, key: Self.perceptualKey(kind), partial: nil, full: String(hash, radix: 16))
+    }
+
+    private static func perceptualKey(_ kind: String) -> String { "p-\(kind)-v1" }
+
+    private func lookup(_ item: FileItem, key: String) -> CachedHashes? {
         lock.withLock {
             let sql = "SELECT volume, file_id, size, modified, partial, full FROM hashes WHERE path = ? AND algorithm = ?"
             guard let statement = prepare(sql) else { return nil }
             defer { sqlite3_finalize(statement) }
             bind(statement, 1, item.url.path)
-            bind(statement, 2, algorithm.rawValue)
+            bind(statement, 2, key)
             guard sqlite3_step(statement) == SQLITE_ROW,
                   text(statement, 0) == item.volumeID,
                   int(statement, 1) == item.fileID.map(Int64.init(bitPattern:)),
@@ -82,9 +104,7 @@ public final class HashCache: @unchecked Sendable {
         }
     }
 
-    /// Records hashes for the file as it is now. A nil hash keeps one stored earlier for the same,
-    /// unchanged file.
-    public func store(_ item: FileItem, algorithm: HashAlgorithm, partial: String?, full: String?) {
+    private func store(_ item: FileItem, key: String, partial: String?, full: String?) {
         lock.withLock {
             let unchanged = "volume IS excluded.volume AND file_id IS excluded.file_id "
                 + "AND size = excluded.size AND modified IS excluded.modified"
@@ -100,7 +120,7 @@ public final class HashCache: @unchecked Sendable {
             guard let statement = prepare(sql) else { return }
             defer { sqlite3_finalize(statement) }
             bind(statement, 1, item.url.path)
-            bind(statement, 2, algorithm.rawValue)
+            bind(statement, 2, key)
             bind(statement, 3, item.volumeID)
             if let fileID = item.fileID { sqlite3_bind_int64(statement, 4, Int64(bitPattern: fileID)) }
             sqlite3_bind_int64(statement, 5, item.size)

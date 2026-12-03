@@ -102,4 +102,34 @@ final class HashCacheTests: XCTestCase {
         XCTAssertEqual(cache.removeMissing(), 1)
         XCTAssertEqual(cache.lookup(away, algorithm: .sha256)?.full, "f")
     }
+
+    // MARK: Perceptual hashes
+
+    func testAPerceptualHashRoundTripsPerKind() throws {
+        let file = try item("a.png", "pixels")
+        let cache = try HashCache(url: cacheURL)
+        cache.storePerceptual(file, kind: "dct", hash: .max)
+        cache.storePerceptual(file, kind: "average", hash: 42)
+        let reopened = try HashCache(url: cacheURL)
+        XCTAssertEqual(reopened.perceptual(file, kind: "dct"), .max)
+        XCTAssertEqual(reopened.perceptual(file, kind: "average"), 42)
+        XCTAssertNil(reopened.perceptual(file, kind: "difference"))
+        XCTAssertNil(reopened.lookup(file, algorithm: .sha256), "kept apart from content hashes")
+    }
+
+    func testAChangedImageIsNotServedItsOldPerceptualHash() throws {
+        let file = try item("a.png", "pixels")
+        let cache = try HashCache(url: cacheURL)
+        cache.storePerceptual(file, kind: "dct", hash: 7)
+        try Data("other pixels".utf8).write(to: file.url)
+        XCTAssertNil(cache.perceptual(try FileItem.load(file.url), kind: "dct"))
+    }
+
+    func testRemoveMissingDropsPerceptualHashesOfGoneFiles() throws {
+        let file = try item("a.png", "pixels")
+        let cache = try HashCache(url: cacheURL)
+        cache.storePerceptual(file, kind: "dct", hash: 7)
+        try FileManager.default.removeItem(at: file.url)
+        XCTAssertEqual(cache.removeMissing(), 1)
+    }
 }
