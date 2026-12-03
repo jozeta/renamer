@@ -14,5 +14,6 @@ let package = Package(
             resources: [.process("Resources")]
         ),
         .testTarget(name: "FileCoreTests", dependencies: ["FileCore"]),
+        .testTarget(name: "RenamerTests", dependencies: ["Renamer"]),
     ]
 )

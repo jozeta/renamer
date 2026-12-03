@@ -88,23 +88,27 @@ private struct Walk {
 
         for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             if Task.isCancelled { return }
-            guard let item = load(child) else { continue }
-            if item.isHidden && !options.includeHidden { continue }
+            handle(child, depth: childDepth, stack: &stack)
+        }
+    }
 
-            if item.isSymlink {
-                if options.followSymlinks {
-                    follow(item, depth: childDepth, stack: &stack)
-                } else {
-                    consider(item)
-                }
-            } else if item.isDirectory && !(item.isPackage && !options.descendIntoPackages) {
-                if isExcluded(item.url) { continue }
-                if options.includeFolders { emit(item) }
-                markVisited(item)
-                stack.append((item.url, childDepth))
+    private mutating func handle(_ child: URL, depth: Int, stack: inout [(url: URL, depth: Int)]) {
+        guard let item = load(child) else { return }
+        if item.isHidden && !options.includeHidden { return }
+
+        if item.isSymlink {
+            if options.followSymlinks {
+                follow(item, depth: depth, stack: &stack)
             } else {
                 consider(item)
             }
+        } else if item.isDirectory && !(item.isPackage && !options.descendIntoPackages) {
+            if isExcluded(item.url) { return }
+            if options.includeFolders { emit(item) }
+            markVisited(item)
+            stack.append((item.url, depth))
+        } else {
+            consider(item)
         }
     }
 
