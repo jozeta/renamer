@@ -29,16 +29,11 @@ public struct ProtectedPaths: Sendable {
 
     public init(rules: [PathRule], home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.rules = rules
-        let homeComponents = Self.components(of: home.path)
         resolved = rules.map { rule in
             let path = rule.path
-            let components: [String]
-            if path == "~" || path.hasPrefix("~/") {
-                components = homeComponents + Self.components(of: String(path.dropFirst()))
-            } else {
-                components = Self.components(of: path)
-            }
-            return (components, rule)
+            let expanded = path == "~" || path.hasPrefix("~/") ? home.path + path.dropFirst() : path
+            // Canonicalized like the paths being checked, so /var/x and /private/var/x are the same rule.
+            return (Self.components(of: Self.canonicalPath(URL(fileURLWithPath: expanded))), rule)
         }
     }
 

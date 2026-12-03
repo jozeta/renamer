@@ -55,6 +55,13 @@ final class ProtectedPathsTests: XCTestCase {
         XCTAssertTrue(defaults.isProtected(url("/var/log/system.log")))
     }
 
+    func testRulePathsAreCanonicalizedToo() {
+        // A rule typed as /var/... must match the real /private/var/... path, and the other way round.
+        let viaAlias = ProtectedPaths(rules: [PathRule(path: "/var/db", kind: .deny)], home: home)
+        XCTAssertTrue(viaAlias.isProtected(url("/private/var/db/x")))
+        XCTAssertTrue(viaAlias.isProtected(url("/var/db/x")))
+    }
+
     func testNoRulesProtectsNothingButPackageContents() {
         let none = ProtectedPaths(rules: [], home: home)
         XCTAssertFalse(none.isProtected(url("/System/x")))
