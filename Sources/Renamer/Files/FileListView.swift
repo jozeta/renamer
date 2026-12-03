@@ -327,4 +327,6 @@ extension Notification.Name {
     static let undoLastRenameCommand = Notification.Name("renamer.undoLastRename")
     /// `object` is the `AppSection` raw value.
     static let showSectionCommand = Notification.Name("renamer.showSection")
+    static let trashDuplicatesCommand = Notification.Name("renamer.trashDuplicates")
+    static let deleteDuplicatesCommand = Notification.Name("renamer.deleteDuplicates")
 }

@@ -6,6 +6,7 @@ import History
 struct HistoryView: View {
     let history: HistoryModel
     let requestUndo: (Journal) -> Void
+    let requestRestore: (Journal) -> Void
     @State private var selection: UUID?
 
     private var selected: Journal? { history.journals.first { $0.id == selection } }
@@ -14,11 +15,12 @@ struct HistoryView: View {
         Group {
             if history.journals.isEmpty {
                 LGStateView(.empty, title: "No operations yet",
-                            message: "Renames and undos are listed here, so you can see what changed and undo it.")
+                            message: "Renames, undos and removed duplicates are listed here, so you can see what changed "
+                                + "and undo or restore it.")
             } else {
                 FillingSplitView {
                     List(history.journals, selection: $selection) { journal in
-                        JournalRow(journal: journal, undone: history.isUndone(journal)).tag(journal.id)
+                        JournalRow(journal: journal, undone: undoneLabel(journal)).tag(journal.id)
                     }
                     .frame(minWidth: 240, idealWidth: 300, maxWidth: 420, maxHeight: .infinity)
                     detail.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
@@ -36,8 +38,18 @@ struct HistoryView: View {
         .task { await history.reload() }
     }
 
+    /// What reversed this operation, if anything: "Undone" for renames, "Restored" for the Trash.
+    private func undoneLabel(_ journal: Journal) -> String? {
+        guard history.isUndone(journal) else { return nil }
+        guard journal.kind == .trash else { return "Undone" }
+        return history.canRestore(journal) ? "Partly restored" : "Restored"
+    }
+
     @ViewBuilder private var detail: some View {
-        if let journal = selected {
+        if let journal = selected, journal.kind.isRemoval {
+            RemovalDetail(journal: journal, canRestore: history.canRestore(journal), busy: history.isWorking,
+                          restore: { requestRestore(journal) })
+        } else if let journal = selected {
             JournalDetail(journal: journal, canUndo: history.canUndo(journal), undone: history.isUndone(journal),
                           busy: history.isWorking, undo: { requestUndo(journal) })
         } else {
@@ -73,14 +85,14 @@ extension Journal {
 
 private struct JournalRow: View {
     let journal: Journal
-    let undone: Bool
+    let undone: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text(journal.title).fontWeight(.medium)
                 Spacer()
-                let chip = undone ? ("Undone", LGChip.Status.neutral) : journal.stateChip
+                let chip = undone.map { ($0, LGChip.Status.neutral) } ?? journal.stateChip
                 LGChip(chip.0, status: chip.1)
             }
             Text(journal.created, format: .dateTime.year().month().day().hour().minute().second())
@@ -127,20 +139,7 @@ private struct JournalDetail: View {
                     .disabled(!canUndo || busy)
                     .help(undoHelp)
             }
-            if !journal.failures.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(journal.failures.enumerated()), id: \.offset) { _, failure in
-                        Label {
-                            Text("\((failure.path as NSString).lastPathComponent): \(failure.message)")
-                        } icon: {
-                            Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                        }
-                        .help(failure.path)
-                    }
-                }
-                .padding(8)
-                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-            }
+            FailureList(failures: journal.failures)
             Table(rows) {
                 TableColumn("Old Name") { Text($0.old).lineLimit(1).truncationMode(.middle) }
                 TableColumn("New Name") { Text($0.new).lineLimit(1).truncationMode(.middle) }
@@ -153,7 +152,101 @@ private struct JournalDetail: View {
     }
 }
 
-/// Shown at the top of the window when the app stopped in the middle of a rename.
+/// The files a removal or restore failed for, with the reason.
+private struct FailureList: View {
+    let failures: [JournalFailure]
+
+    var body: some View {
+        if !failures.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(failures.enumerated()), id: \.offset) { _, failure in
+                    Label {
+                        Text("\((failure.path as NSString).lastPathComponent): \(failure.message)")
+                    } icon: {
+                        Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+                    }
+                    .help(failure.path)
+                }
+            }
+            .padding(8)
+            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
+
+/// A trash, permanent delete or restore: each file and where it is now.
+private struct RemovalDetail: View {
+    let journal: Journal
+    let canRestore: Bool
+    let busy: Bool
+    let restore: () -> Void
+
+    private struct Row: Identifiable {
+        let id: Int
+        let name: String
+        let folder: String
+        let status: String
+        let location: String?
+    }
+
+    private var rows: [Row] {
+        (journal.removals ?? []).enumerated().map { index, entry in
+            Row(id: index, name: (entry.original as NSString).lastPathComponent,
+                folder: (entry.original as NSString).deletingLastPathComponent,
+                status: Self.status(entry, kind: journal.kind), location: entry.trashed)
+        }
+    }
+
+    static func status(_ entry: RemovalEntry, kind: Journal.Kind) -> String {
+        switch kind {
+        case .restore: entry.restored ? "Put back" : "Stayed in the Trash"
+        case .permanentDelete: entry.removed ? "Deleted" : "Left as it is"
+        default: entry.restored ? "Put back" : entry.trashed != nil ? "In the Trash" : "Left as it is"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(journal.title).font(.title3.bold())
+                    Text(journal.created.formatted(date: .complete, time: .standard)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                switch journal.kind {
+                case .trash:
+                    Button("Restore…", action: restore)
+                        .disabled(!canRestore || busy)
+                        .help(canRestore ? "Shows what would go back before anything moves."
+                              : "Every file of this operation is back, or no longer in the Trash.")
+                case .permanentDelete:
+                    Label("Deleted permanently. This can't be undone.", systemImage: "exclamationmark.octagon")
+                        .foregroundStyle(.secondary)
+                default:
+                    EmptyView()
+                }
+            }
+            if journal.state == .running {
+                Text("The app stopped during this operation. The files listed as in the Trash got there; the rest were "
+                     + "left as they are.")
+                    .foregroundStyle(.secondary)
+            }
+            FailureList(failures: journal.failures)
+            Table(rows) {
+                TableColumn("Name") { Text($0.name).lineLimit(1).truncationMode(.middle) }
+                TableColumn("Folder") { row in
+                    Text(row.folder).lineLimit(1).truncationMode(.head).foregroundStyle(.secondary).help(row.folder)
+                }
+                TableColumn("Now") { row in
+                    Text(row.status).help(row.location.map { "In the Trash as \($0)" } ?? row.status)
+                }
+                .width(min: 90, ideal: 130)
+            }
+        }
+        .padding(12)
+    }
+}
+
 /// The Undo button's help text for an operation.
 enum UndoHelp {
     static func text(state: Journal.State, undone: Bool, canUndo: Bool) -> String {
@@ -169,6 +262,7 @@ enum UndoHelp {
     }
 }
 
+/// Shown at the top of the window when the app stopped in the middle of a rename.
 struct RecoveryBanner: View {
     let journal: Journal
     let history: HistoryModel

@@ -52,6 +52,8 @@ final class DuplicatesModel {
     private(set) var collectIssues: [ScanIssue] = []
     /// Files chosen for removal. Rules fill it in identical groups only; the user changes it freely.
     private(set) var selected: Set<URL> = []
+    /// A removal is running.
+    private(set) var isRemoving = false
 
     private let files: FileListModel
     private let settings: AppSettings
@@ -242,6 +244,8 @@ final class DuplicatesModel {
 
     /// Removes the confirmed files, then takes them out of the result and the Renamer list.
     func remove(_ plan: RemovalPlan, permanently: Bool) async -> RemovalOutcome {
+        isRemoving = true
+        defer { isRemoving = false }
         let outcome = await history.remove(plan.items, permanently: permanently, protected: settings.protectedPaths)
         let removals = outcome.journal.removals ?? []
         let gone = Set(plan.items.indices.filter { index in

@@ -3,12 +3,15 @@ import AppKit
 import UniformTypeIdentifiers
 import FileCore
 import DuplicateEngine
+import History
 
 /// The Duplicates section: choose what to scan, follow the scan, read the groups.
 struct DuplicatesView: View {
     @Bindable var model: DuplicatesModel
     let settings: AppSettings
     let renamerCount: Int
+    let toasts: LGToastCenter
+    @State private var removal: RemovalRequest?
 
     var body: some View {
         Group {
@@ -24,6 +27,40 @@ struct DuplicatesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Duplicates")
         .toolbar { toolbar }
+        .sheet(item: $removal) { request in
+            RemovalConfirmation(request: request, confirm: { confirm(request) }, cancel: { removal = nil })
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .trashDuplicatesCommand)) { _ in requestRemoval(permanently: false) }
+        .onReceive(NotificationCenter.default.publisher(for: .deleteDuplicatesCommand)) { _ in requestRemoval(permanently: true) }
+    }
+
+    // MARK: Removing
+
+    private func requestRemoval(permanently: Bool) {
+        guard model.result != nil, !model.selected.isEmpty, !model.isRemoving else { return }
+        removal = RemovalRequest(plan: model.removalPlan(), permanently: permanently)
+    }
+
+    private func confirm(_ request: RemovalRequest) {
+        removal = nil
+        Task {
+            let outcome = await model.remove(request.plan, permanently: request.permanently)
+            report(outcome, permanently: request.permanently)
+        }
+    }
+
+    private func report(_ outcome: RemovalOutcome, permanently: Bool) {
+        let files = outcome.done == 1 ? "1 file" : "\(outcome.done) files"
+        if outcome.failures.isEmpty {
+            toasts.show(permanently ? "Deleted \(files) permanently" : "Moved \(files) to the Trash", type: .ok,
+                        description: permanently ? nil : "Put them back from History if you need to.")
+        } else {
+            let failed = outcome.failures.count == 1 ? "1 file was" : "\(outcome.failures.count) files were"
+            toasts.show("\(failed) left as they are", type: .bad,
+                        description: (outcome.failures.first.map { "\($0.message) " } ?? "")
+                            + "History lists each file. \(outcome.done == 0 ? "Nothing" : files) removed.",
+                        duration: 0)
+        }
     }
 
     // MARK: Setup
@@ -163,13 +200,15 @@ struct DuplicatesView: View {
                     .frame(minWidth: 280, idealWidth: 340, maxWidth: 520, maxHeight: .infinity)
                     detail.frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
                 }
+                Divider()
+                SelectionBar(model: model, requestRemoval: requestRemoval)
             }
         }
     }
 
     @ViewBuilder private var detail: some View {
         if let group = model.selectedGroup {
-            ComparisonView(group: group)
+            ComparisonView(group: group, model: model)
         } else {
             LGStateView(.empty, title: "Select a group", message: "Its files, and why they are grouped, are shown here.")
         }
@@ -200,7 +239,8 @@ struct DuplicatesView: View {
     private func summary(_ result: DuplicateResult) -> String {
         let groups = model.visibleGroups.count
         return "\(groups) \(groups == 1 ? "group" : "groups") · \(result.filesCompared) files compared · "
-            + "up to \(DuplicateGroup.bytes(result.potentialSaving)) in identical copies"
+            + (result.potentialSaving > 0 ? "up to \(DuplicateGroup.bytes(result.potentialSaving)) in identical copies"
+                : "no identical copies")
     }
 
     @ToolbarContentBuilder

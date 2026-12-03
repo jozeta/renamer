@@ -7,6 +7,10 @@ import DuplicateEngine
 /// evidence behind its score.
 struct ComparisonView: View {
     let group: DuplicateGroup
+    @Bindable var model: DuplicatesModel
+
+    private var keeper: URL { model.keeper(of: group) }
+    private var selectedHere: Int { group.files.filter { model.isSelected($0.url) }.count }
 
     /// Each file's name, with its folder when another file in the group has the same name.
     private var names: [URL: String] {
@@ -19,20 +23,34 @@ struct ComparisonView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+            groupActions
             Table(group.files) {
+                TableColumn("Remove") { item in
+                    Toggle("Remove \(item.name)", isOn: Binding(get: { model.isSelected(item.url) },
+                                                                set: { _ in model.toggle(item.url) }))
+                        .labelsHidden()
+                        .disabled(model.isRemoving)
+                        .help(model.isSelected(item.url) ? "Will be removed" : "Will be kept")
+                }
+                .width(54)
                 TableColumn("Name") { item in
                     HStack(spacing: 8) {
                         Thumbnail(item: item)
                         Text(item.name).lineLimit(1).truncationMode(.middle)
+                        if item.url == keeper {
+                            Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                                .help("Recommended to keep: \(model.rules.map(\.title).joined(separator: ", then "))")
+                                .accessibilityLabel("Recommended to keep")
+                        }
                     }
                     .help(item.url.path)
                 }
-                .width(min: 160, ideal: 240)
+                .width(min: 140, ideal: 200)
                 TableColumn("Folder") { item in
                     Text(item.url.deletingLastPathComponent().path)
                         .lineLimit(1).truncationMode(.head).foregroundStyle(.secondary)
                 }
-                .width(min: 100, ideal: 160)
+                .width(min: 80, ideal: 130)
                 TableColumn("Size") { item in Text(DuplicateGroup.bytes(item.size)).monospacedDigit() }
                     .width(min: 60, ideal: 80)
                 TableColumn("Modified") { item in
@@ -70,6 +88,21 @@ struct ComparisonView: View {
                     .lineLimit(1).truncationMode(.middle)
             }
         }
+    }
+
+    /// Selection for this group alone.
+    private var groupActions: some View {
+        HStack(spacing: 8) {
+            Text("\(selectedHere) of \(group.files.count) chosen to remove").foregroundStyle(.secondary).monospacedDigit()
+            Spacer()
+            Button(group.kind == .identical ? "Apply Rules" : "Apply Rules to This Group") { model.applyRules(to: group) }
+                .help(group.kind == .identical
+                      ? "Choose every file but the one the rules keep"
+                      : "These files aren't identical. Choose every file but the one the rules keep, in this group only.")
+            Button("Invert") { model.invert(group) }
+                .help("Swap chosen and kept files. At least one file stays.")
+        }
+        .disabled(model.isRemoving)
     }
 
     private var summary: String {

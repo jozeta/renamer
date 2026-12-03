@@ -49,6 +49,15 @@ struct RenamerApp: App {
                 Button("Undo Last Rename…") { NotificationCenter.default.post(name: .undoLastRenameCommand, object: nil) }
                     .keyboardShortcut("z", modifiers: [.command, .option])
             }
+            CommandMenu("Duplicates") {
+                Button("Move Chosen Files to Trash…") {
+                    NotificationCenter.default.post(name: .trashDuplicatesCommand, object: nil)
+                }
+                .keyboardShortcut(.delete)
+                Button("Delete Chosen Files Permanently…") {
+                    NotificationCenter.default.post(name: .deleteDuplicatesCommand, object: nil)
+                }
+            }
         }
 
         Settings {
@@ -61,6 +70,7 @@ struct RenamerApp: App {
                 "A live preview shows every change and every collision before anything moves.",
                 "Renames are journaled and can be undone in History, even after a crash.",
                 "Find identical files by hash and likely related ones by name, each with a score that explains itself.",
+                "Choose which copies to remove, move them to the Trash after a summary, and put them back from History.",
             ])
             .padding(LadaGlass.Spacing.l)
             .frame(width: 380)

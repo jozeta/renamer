@@ -37,6 +37,7 @@ struct MainWindow: View {
     @State private var showInspector = false
     @State private var renamePlan: RenamerModel.Plan?
     @State private var undoRequest: UndoRequest?
+    @State private var restoreRequest: RestoreRequest?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -72,15 +73,16 @@ struct MainWindow: View {
                 switch section ?? .renamer {
                 case .renamer: renamerSection
                 case .duplicates:
-                    DuplicatesView(model: duplicates, settings: settings, renamerCount: files.items.count)
+                    DuplicatesView(model: duplicates, settings: settings, renamerCount: files.items.count, toasts: toasts)
                 case .history:
-                    HistoryView(history: history, requestUndo: requestUndo)
+                    HistoryView(history: history, requestUndo: requestUndo, requestRestore: requestRestore)
                         .navigationTitle("History")
                 }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            StatusBar(model: files, selectionCount: selection.count)
+            // On the detail column, so its content ends above the bar instead of running under it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                StatusBar(model: files, selectionCount: selection.count)
+            }
         }
         .lgToasts(toasts)
         .frame(minWidth: 900, minHeight: 560)
@@ -94,6 +96,9 @@ struct MainWindow: View {
         .sheet(item: $undoRequest) { request in
             UndoConfirmation(journal: request.journal, items: request.items,
                              undo: { confirmUndo(request) }, cancel: { undoRequest = nil })
+        }
+        .sheet(item: $restoreRequest) { request in
+            RestoreConfirmation(request: request, restore: { confirmRestore(request) }, cancel: { restoreRequest = nil })
         }
     }
 
@@ -179,6 +184,25 @@ struct MainWindow: View {
     private func confirmUndo(_ request: UndoRequest) {
         undoRequest = nil
         Task { report(await history.undo(request), verb: "Moved back") }
+    }
+
+    /// Works out what would come back from the Trash (off the main thread), then asks.
+    private func requestRestore(_ journal: Journal) {
+        Task { restoreRequest = await history.restorePlan(for: journal) }
+    }
+
+    private func confirmRestore(_ request: RestoreRequest) {
+        restoreRequest = nil
+        Task {
+            let outcome = await history.restore(request, protected: settings.protectedPaths)
+            let files = outcome.done == 1 ? "1 file" : "\(outcome.done) files"
+            if outcome.failures.isEmpty {
+                toasts.show("Put \(files) back", type: .ok)
+            } else {
+                toasts.show("Put \(files) back; \(outcome.failures.count) stayed in the Trash", type: .bad,
+                            description: outcome.failures.first?.message, duration: 0)
+            }
+        }
     }
 
     private func report(_ outcome: RenameOutcome, verb: String) {
