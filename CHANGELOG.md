@@ -13,6 +13,15 @@ All notable changes to renamer are listed here, newest first.
 - Settings → Duplicates: hash, what is compared, smallest file, empty files, files read at once and
   the scoring points.
 - ⌘1, ⌘2 and ⌘3 switch between Renamer, Duplicates and History.
+- A rename that failed part-way can be undone (History, or ⌥⌘Z) for the items left at their new
+  names.
+- Undo is all or nothing: if a file is gone or was replaced or saved over after the undo was shown,
+  nothing moves and that file is named. Undo and crash recovery also work after a drive is plugged
+  in again.
+- Regex replacements: `${name}` ignores parentheses in `\Q…\E` and nested sets, and is refused
+  (use the group's number) when the expression has comments the name can't be matched through.
+- Duplicates skip symlinks and packages (apps, photo libraries); the hash cache waits for a busy
+  database instead of starting over, and keeps the hashes of drives that aren't plugged in.
 - Renamer: a pipeline of rename steps (text, case, regex, numbering, template) with a live preview
   that strikes through removed text and highlights added text, and an All / Changed / Problems
   filter. The pipeline is remembered between launches.

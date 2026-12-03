@@ -37,6 +37,25 @@ final class CollectorTests: XCTestCase {
         XCTAssertEqual(Collector.unique([try FileItem.load(sub), try file("a.txt")]).map(\.name), ["a.txt"])
     }
 
+    /// Review finding: a symlink is not a copy of the file it points to.
+    func testSymlinksAreLeftOut() throws {
+        let original = try file("song.mp3")
+        let linkURL = folder.appendingPathComponent("song link.mp3")
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: original.url)
+        let linked = try FileItem.load(linkURL)
+        XCTAssertTrue(linked.isSymlink)
+        XCTAssertEqual(Collector.unique([original, linked]).map(\.name), ["song.mp3"])
+    }
+
+    /// Review finding: packages are not compared, so they aren't counted as compared either.
+    func testPackagesAreLeftOut() throws {
+        let app = folder.appendingPathComponent("Tool.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let package = try FileItem.load(app)
+        XCTAssertTrue(package.isPackage)
+        XCTAssertEqual(Collector.unique([package, try file("a.txt")]).map(\.name), ["a.txt"])
+    }
+
     func testNormalizedNames() {
         XCTAssertEqual(NameNormalizer.stem("Résumé (1).PDF"), "resume")
         XCTAssertEqual(NameNormalizer.stem("IMG_0001 copy 2.jpg"), "img 0001")

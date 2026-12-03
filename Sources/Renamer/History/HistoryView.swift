@@ -106,12 +106,7 @@ private struct JournalDetail: View {
         }
     }
 
-    private var undoHelp: String {
-        if undone { return "This operation has already been undone." }
-        if !canUndo { return "Nothing from this operation is at its new name, so there is nothing to undo." }
-        if journal.state == .failed { return "Moves the items left at their new names back. Shows them first." }
-        return "Shows what would go back before anything moves."
-    }
+    private var undoHelp: String { UndoHelp.text(state: journal.state, undone: undone, canUndo: canUndo) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -152,6 +147,21 @@ private struct JournalDetail: View {
 }
 
 /// Shown at the top of the window when the app stopped in the middle of a rename.
+/// The Undo button's help text for an operation.
+enum UndoHelp {
+    static func text(state: Journal.State, undone: Bool, canUndo: Bool) -> String {
+        if undone { return "This operation has already been undone." }
+        switch state {
+        case .running: return "This operation is still running. Undo is possible once it has finished."
+        case .rolledBack: return "This operation stopped and every item was put back, so there is nothing to undo."
+        case .done, .failed: break
+        }
+        if !canUndo { return "Nothing from this operation is at its new name, so there is nothing to undo." }
+        if state == .failed { return "Moves the items left at their new names back. Shows them first." }
+        return "Shows what would go back before anything moves."
+    }
+}
+
 struct RecoveryBanner: View {
     let journal: Journal
     let history: HistoryModel

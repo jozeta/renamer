@@ -273,7 +273,8 @@ files that couldn't be read and other limits. A search changes nothing on disk.
 Likely-related scores add up points (Settings → Duplicates → Scoring) and stop at 99. Names that
 differ only in their numbers (IMG_0001 and IMG_0002, Chapter 1 and Chapter 2) are a series, not
 similar. A group's score is its least similar pair, so a weak link is never hidden. Hard links (one
-file under two names) are one file, not duplicates. Files in iCloud or another cloud folder that
+file under two names) are one file, not duplicates; symlinks and packages (apps, photo libraries)
+are not compared. Files in iCloud or another cloud folder that
 aren't downloaded are never downloaded: they are compared by name and details only.
 
 **Keyboard shortcuts.** ⌘1 Renamer · ⌘2 Duplicates · ⌘3 History · ⌘O add files · ⌘R rename all · ⇧⌘R rename selected · ⌥⌘Z undo last

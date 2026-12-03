@@ -111,7 +111,8 @@ public struct ExactMatcher: Sendable {
                 try Task.checkCancellation()
                 if let hash = outcome.hash { hashes[outcome.item.url] = hash }
                 if let issue = outcome.issue { issues.append(issue) }
-                bytes += outcome.item.size
+                // The quick check reads at most the start and end of each file.
+                bytes += stage == .partial ? min(outcome.item.size, Int64(2 * FileHasher.partialWindow)) : outcome.item.size
                 progress(HashProgress(stage: stage, done: hashes.count + issues.count, total: items.count, bytes: bytes))
                 addNext()
             }

@@ -141,4 +141,26 @@ final class ExactMatcherTests: XCTestCase {
             XCTFail("expected a cancellation")
         } catch is CancellationError {}
     }
+
+    /// Review finding: the quick check reports what it read, not the files' whole size.
+    func testTheQuickCheckCountsOnlyTheBytesItReads() async throws {
+        let size = 4 * 1_048_576
+        var first = Data(count: size), second = Data(count: size)
+        first[0] = 1
+        second[0] = 2 // differ at the start, so only the quick check reads them
+        let items = [try file("a.bin", first), try file("b.bin", second)]
+        let seen = Recorded()
+        _ = try await ExactMatcher(algorithm: .sha256, cache: nil, concurrency: 2)
+            .groups(items, progress: { seen.add($0) })
+        let partial = seen.all.filter { $0.stage == .partial }
+        XCTAssertEqual(partial.last?.bytes, Int64(2 * 2 * FileHasher.partialWindow))
+        XCTAssertTrue(seen.all.allSatisfy { $0.stage == .partial })
+    }
+}
+
+private final class Recorded: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [HashProgress] = []
+    func add(_ progress: HashProgress) { lock.withLock { items.append(progress) } }
+    var all: [HashProgress] { lock.withLock { items } }
 }

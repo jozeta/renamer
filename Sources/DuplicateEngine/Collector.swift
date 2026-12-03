@@ -3,14 +3,15 @@ import FileCore
 
 /// The files a duplicate scan compares: each file once.
 public enum Collector {
-    /// Drops folders, and keeps one entry per file: the same path listed twice, or hard links (one file
-    /// with several names on the same volume), are the same file and never duplicates of each other.
-    /// Keeps the first occurrence, in order.
+    /// Drops folders, packages (apps, photo libraries: folders, not compared as files) and symlinks
+    /// (a link isn't a copy of what it points to), and keeps one entry per file: the same path listed
+    /// twice, or hard links (one file with several names on the same volume), are the same file and
+    /// never duplicates of each other. Keeps the first occurrence, in order.
     public static func unique(_ items: [FileItem]) -> [FileItem] {
         var seenPaths: Set<String> = []
         var seenFiles: Set<String> = []
         return items.filter { item in
-            guard !item.isDirectory || item.isPackage else { return false }
+            guard !item.isDirectory, !item.isPackage, !item.isSymlink else { return false }
             guard seenPaths.insert(item.url.path).inserted else { return false }
             if let fileID = item.fileID, let volume = item.volumeID {
                 return seenFiles.insert("\(volume):\(fileID)").inserted
