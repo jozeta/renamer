@@ -31,6 +31,25 @@ struct DuplicatesSettings: View {
                               description: "Similar names, sizes, dates and photo details. Scored 1–99 with the evidence; never 100.") {
                     Toggle("Likely related", isOn: options.findSimilarNames).labelsHidden()
                 }
+                LGSettingsRow("Similar images",
+                              description: "Images that show the same picture: resized, recompressed or turned. pHash is the most "
+                              + "reliable; dHash and aHash find more look-alikes that aren't. Scored up to 99, never 100.") {
+                    HStack {
+                        Toggle("Similar images", isOn: options.findSimilarImages).labelsHidden()
+                        Picker("Image hash", selection: options.imageAlgorithm) {
+                            ForEach(PerceptualAlgorithm.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .disabled(!settings.duplicateOptions.findSimilarImages)
+                    }
+                }
+                LGSettingsRow("Bits that may differ",
+                              description: "Of the 64 bits of an image hash. More finds more look-alikes, and more that aren't.") {
+                    Stepper("\(settings.duplicateOptions.scoring.imageDistance)", value: options.scoring.imageDistance, in: 0...20)
+                        .monospacedDigit()
+                        .disabled(!settings.duplicateOptions.findSimilarImages)
+                }
                 LGSettingsRow("Show from score",
                               description: "Likely-related groups scoring less are hidden. 90–99 very high, 75–89 high, 50–74 possible.") {
                     Stepper("\(settings.duplicateOptions.scoring.minimumScore)", value: options.scoring.minimumScore, in: 1...99)
@@ -65,6 +84,11 @@ struct DuplicatesSettings: View {
                 weight("Modified together", "Within \(Int(settings.duplicateOptions.scoring.dateTolerance)) seconds.", \.sameDates)
                 weight("Same image size", nil, \.sameImageSize)
                 weight("Taken together", "Same capture time, and the same camera when both say.", \.sameCapture)
+                LGSettingsRow("Look-alike images", description: "Points for two images with the same hash; each differing bit "
+                              + "takes one off. Names and details add up to 99.") {
+                    Stepper("\(settings.duplicateOptions.scoring.visualBase)", value: options.scoring.visualBase, in: 50...98)
+                        .monospacedDigit()
+                }
             }
             LGSettingsResetRow(action: { settings.resetToDefaults() })
         }

@@ -20,12 +20,13 @@ final class DuplicatesModel {
     }
 
     enum GroupFilter: String, CaseIterable, Identifiable {
-        case all, identical, related
+        case all, identical, visual, related
         var id: String { rawValue }
         var title: String {
             switch self {
             case .all: "All"
             case .identical: "Identical"
+            case .visual: "Visually Similar"
             case .related: "Likely Related"
             }
         }
@@ -100,7 +101,8 @@ final class DuplicatesModel {
             switch filter {
             case .all: break
             case .identical: guard group.kind == .identical || group.kind == .emptyFiles else { return false }
-            case .related: guard group.kind == .likelyRelated || group.kind == .visuallySimilar else { return false }
+            case .visual: guard group.kind == .visuallySimilar else { return false }
+            case .related: guard group.kind == .likelyRelated else { return false }
             }
             return group.kind == .identical || group.kind == .emptyFiles || group.score >= minimumScore
         }

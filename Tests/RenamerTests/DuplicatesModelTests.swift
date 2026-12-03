@@ -1,4 +1,6 @@
 import XCTest
+import CoreGraphics
+import ImageIO
 import FileCore
 import DuplicateEngine
 import History
@@ -87,6 +89,37 @@ final class DuplicatesModelTests: XCTestCase {
         model.filter = .all
         model.minimumScore = 100
         XCTAssertEqual(model.visibleGroups.map(\.kind), [.identical], "identical groups always show")
+    }
+
+    /// A gradient with a disc, as a PNG of the given size: two sizes look alike.
+    private func picture(_ name: String, width: Int, height: Int) throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let colors = [CGColor(red: 0.1, green: 0.1, blue: 0.5, alpha: 1), CGColor(red: 0.95, green: 0.85, blue: 0.4, alpha: 1)]
+        let gradient = try XCTUnwrap(CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1]))
+        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: width, y: 0), options: [])
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fillEllipse(in: CGRect(x: width / 10, y: height / 2, width: width / 4, height: width / 4))
+        let image = try XCTUnwrap(context.makeImage())
+        let url = folder.appendingPathComponent(name)
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+    }
+
+    func testVisuallySimilarImagesHaveTheirOwnFilter() async throws {
+        try picture("sunset.png", width: 400, height: 300)
+        try picture("small.png", width: 120, height: 90)
+        try write("holiday photo.txt", "one")
+        try write("holiday photo (1).txt", "two")
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        model.filter = .visual
+        XCTAssertEqual(model.visibleGroups.map(\.kind), [.visuallySimilar])
+        model.filter = .related
+        XCTAssertEqual(model.visibleGroups.map(\.kind), [.likelyRelated])
     }
 
     func testOptionsAreRememberedAndOutOfRangeValuesClamped() throws {

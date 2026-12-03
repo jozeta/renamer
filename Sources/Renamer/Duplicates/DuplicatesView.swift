@@ -110,6 +110,8 @@ struct DuplicatesView: View {
             Section {
                 let options = settings.duplicateOptions
                 LabeledContent("Content", value: options.findExact ? options.algorithm.title : "Not compared")
+                LabeledContent("Similar images", value: options.findSimilarImages
+                    ? "\(options.imageAlgorithm.title), up to \(options.scoring.imageDistance) of 64 bits apart" : "Not compared")
                 LabeledContent("Likely related",
                                value: options.findSimilarNames ? "Shown from score \(model.minimumScore)" : "Not compared")
                 LabeledContent("Smallest file", value: DuplicateGroup.bytes(options.minimumSize))
@@ -170,7 +172,11 @@ struct DuplicatesView: View {
     }
 
     private static func describe(_ progress: HashProgress) -> String {
-        let step = progress.stage == .partial ? "Quick check" : "Full check"
+        let step = switch progress.stage {
+        case .partial: "Quick check"
+        case .full: "Full check"
+        case .images: "Images"
+        }
         return "\(step): \(progress.done) of \(progress.total) files · \(DuplicateGroup.bytes(progress.bytes)) read"
     }
 
