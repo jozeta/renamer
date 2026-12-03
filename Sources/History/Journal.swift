@@ -18,10 +18,14 @@ public struct FileIdentity: Codable, Sendable, Hashable {
         return FileIdentity(device: UInt64(info.st_dev), inode: UInt64(info.st_ino))
     }
 
+    /// Whether `other`, found at the path where this item was recorded, is the same item. Only the inode
+    /// counts: a volume mounted again can get another device number, and the path already fixes the volume.
+    public func isSameItem(_ other: FileIdentity?) -> Bool { other?.inode == inode }
+
     /// Whether this item is at `path` under exactly that name. On volumes that ignore case or Unicode
     /// form, "a.txt" also finds "A.txt", so the stored name is compared scalar by scalar.
     func isAt(_ path: String) -> Bool {
-        guard Self.of(path) == self else { return false }
+        guard isSameItem(Self.of(path)) else { return false }
         let url = URL(fileURLWithPath: path)
         guard let stored = try? url.resourceValues(forKeys: [.nameKey]).name else { return true }
         return Array(stored.unicodeScalars) == Array((path as NSString).lastPathComponent.unicodeScalars)

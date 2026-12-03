@@ -48,7 +48,8 @@ public actor RenameExecutor {
         let entries = changes.enumerated().map { index, proposal in
             let folder = proposal.item.url.deletingLastPathComponent().path
             let base = folder.hasSuffix("/") ? folder : folder + "/"
-            return RenameEntry(original: proposal.item.url.path,
+            // The stored name, not the URL's spelling of it, so recovery can find the item by name.
+            return RenameEntry(original: base + proposal.item.name,
                                temporary: base + ".renamer-\(id.uuidString.prefix(8))-\(index)",
                                final: base + proposal.newName)
         }

@@ -19,7 +19,9 @@ final class HistoryModel {
     private(set) var isWorking = false
     private var generation = 0
     /// Journals started after this are this session's own: still running or about to finish, not interrupted.
-    private let launched = Date()
+    /// Whole milliseconds, like the journal's dates: a rename started in the same millisecond as launch
+    /// must not read back as one from before it.
+    private let launched = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 * 1000).rounded(.down) / 1000)
 
     init(store: HistoryStore, files: FileListModel) {
         self.store = store

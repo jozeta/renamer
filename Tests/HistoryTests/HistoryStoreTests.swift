@@ -74,6 +74,39 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertTrue(items.allSatisfy { $0.problem != nil })
     }
 
+    func testUndoStopsWhenAnItemWasReplacedAfterThePlan() async throws {
+        let outcome = await rename(try make(["a.txt", "b.txt"]), to: ["x.txt", "y.txt"])
+        let items = Undo.plan(outcome.journal)
+        XCTAssertTrue(items.allSatisfy { $0.problem == nil })
+        // Saved over while the undo sheet was open: a new file under the same name.
+        let replaced = root.appendingPathComponent("x.txt")
+        try FileManager.default.removeItem(at: replaced)
+        try Data("new document".utf8).write(to: replaced)
+        let undone = await RenameExecutor(writer: JournalWriter(directory: historyDir)).undo(items, of: outcome.journal)
+        XCTAssertEqual(undone.renamed, 0, "all or nothing")
+        XCTAssertEqual(undone.failures.map { ($0.path as NSString).lastPathComponent }, ["x.txt"])
+        XCTAssertEqual(listing(), ["x.txt", "y.txt"])
+        XCTAssertEqual(try String(contentsOf: replaced, encoding: .utf8), "new document")
+    }
+
+    func testUndoAfterTheVolumeCameBackWithAnotherDeviceNumber() async throws {
+        var journal = await rename(try make(["a.txt"]), to: ["x.txt"]).journal
+        // A drive plugged in again can get a new device number; the file and its inode are the same.
+        let recorded = try XCTUnwrap(journal.entries[0].identity)
+        journal.entries[0].identity = FileIdentity(device: recorded.device + 1, inode: recorded.inode)
+        XCTAssertEqual(Undo.plan(journal).map(\.problem), [nil])
+    }
+
+    func testTheJournalRecordsTheStoredNameNotTheSpellingOfTheURL() async throws {
+        let stored = "Caf\u{00E9}.txt" // precomposed (NFC), made with open() so it stays that way
+        close(open(root.path + "/" + stored, O_CREAT | O_WRONLY, 0o644))
+        // Reached through the decomposed (NFD) spelling, which APFS also finds.
+        let item = try FileItem.load(URL(fileURLWithPath: root.path + "/Cafe\u{0301}.txt"))
+        let journal = await rename([item], to: ["b.txt"]).journal
+        let original = (journal.entries[0].original as NSString).lastPathComponent
+        XCTAssertEqual(Array(original.unicodeScalars), Array(stored.unicodeScalars))
+    }
+
     func testUndoOfACaseOnlyRename() async throws {
         let outcome = await rename(try make(["photo.jpg"]), to: ["Photo.jpg"])
         let items = Undo.plan(outcome.journal)

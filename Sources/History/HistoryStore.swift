@@ -56,6 +56,15 @@ public struct UndoItem: Sendable, Equatable {
     public let current: String
     public let restoreTo: String
     public let problem: String?
+    /// The item at `current` when the plan was made; the undo moves only that item.
+    public let identity: FileIdentity?
+
+    public init(current: String, restoreTo: String, problem: String?, identity: FileIdentity? = nil) {
+        self.current = current
+        self.restoreTo = restoreTo
+        self.problem = problem
+        self.identity = identity
+    }
 }
 
 public enum Undo {
@@ -70,7 +79,7 @@ public enum Undo {
                 problems[index] = "“\(name(entry.final))” is no longer there."
                 continue
             }
-            if let recorded = entry.identity, recorded != currentID {
+            if let recorded = entry.identity, !recorded.isSameItem(currentID) {
                 problems[index] = "“\(name(entry.final))” is a different item now (replaced or saved over since the rename)."
                 continue
             }
@@ -92,7 +101,7 @@ public enum Undo {
         }
         return indices.map { index in
             UndoItem(current: journal.entries[index].final, restoreTo: journal.entries[index].original,
-                     problem: problems[index])
+                     problem: problems[index], identity: currentIDs[index])
         }
     }
 
@@ -100,14 +109,29 @@ public enum Undo {
 }
 
 public extension RenameExecutor {
-    /// Moves the items without problems back, through the same journaled two-phase path.
+    /// Moves the items without problems back, through the same journaled two-phase path. All or
+    /// nothing: if an item is no longer the one planned (gone, replaced or saved over since), nothing
+    /// moves and that item is reported.
     func undo(_ items: [UndoItem], of journal: Journal) -> RenameOutcome {
         let id = UUID()
-        let entries = items.filter { $0.problem == nil }.enumerated().map { index, item in
+        var changed: [JournalFailure] = []
+        let movable = items.filter { $0.problem == nil }
+        for item in movable {
+            guard let planned = item.identity, !planned.isSameItem(FileIdentity.of(item.current)) else { continue }
+            let name = (item.current as NSString).lastPathComponent
+            changed.append(JournalFailure(path: item.current,
+                                          message: "“\(name)” is gone or changed since the undo was planned."))
+        }
+        // Nothing has moved yet; stop here, so the undo never does only part of what was confirmed.
+        guard changed.isEmpty else {
+            return RenameOutcome(journal: Journal(id: id, kind: .undo, undoOf: journal.id, entries: []),
+                                 renamed: 0, failures: changed)
+        }
+        let entries = movable.enumerated().map { index, item in
             let folder = (item.current as NSString).deletingLastPathComponent
             return RenameEntry(original: item.current,
                                temporary: folder + "/.renamer-\(id.uuidString.prefix(8))-\(index)",
-                               final: item.restoreTo)
+                               final: item.restoreTo, identity: item.identity)
         }
         return run(Journal(id: id, kind: .undo, undoOf: journal.id, entries: entries))
     }
