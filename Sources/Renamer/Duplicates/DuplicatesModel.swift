@@ -189,10 +189,16 @@ final class DuplicatesModel {
         set {
             settings.selectionRules = newValue.isEmpty ? AppSettings.defaultSelectionRules : newValue
             // Choose again, so the file now marked "keep" is never left chosen for removal. Other
-            // groups get nothing new chosen; only the file they now keep is taken off.
+            // groups get nothing new chosen; only the file they now keep is taken off, unless an
+            // identical group chose it (it is a copy, whatever it is like elsewhere).
             applyRules(to: nil)
-            for group in result?.groups ?? [] where group.kind != .identical {
-                selected.remove(keeper(of: group))
+            let groups = result?.groups ?? []
+            let copies = groups.filter { $0.kind == .identical }.reduce(into: Set<URL>()) {
+                $0.formUnion(Selection.toRemove(in: $1, rules: rules))
+            }
+            for group in groups where group.kind != .identical {
+                let kept = keeper(of: group)
+                if !copies.contains(kept) { selected.remove(kept) }
             }
         }
     }

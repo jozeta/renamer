@@ -190,15 +190,12 @@ final class RemovalTests: XCTestCase {
         XCTAssertTrue(failures.allSatisfy { $0.message.contains("left as it is") })
     }
 
-    /// The file that went just before the history failed is reported too, with where it went.
-    func testTheFileRemovedWhenTheHistoryFailedIsReported() {
-        let trashed = RemovalExecutor.historyFailed(after: "/x/b.txt", kind: .trash, rest: ["/x/c.txt"])
-        XCTAssertEqual(names(trashed), ["b.txt", "c.txt"])
-        XCTAssertTrue(trashed[0].message.contains("in the Trash"))
-        XCTAssertTrue(trashed[1].message.contains("left as it is"))
-        let deleted = RemovalExecutor.historyFailed(after: "/x/b.txt", kind: .permanentDelete, rest: [])
-        XCTAssertEqual(names(deleted), ["b.txt"])
-        XCTAssertTrue(deleted[0].message.contains("deleted"))
+    /// Files that were removed are never counted as failures. When the history can't be saved at the
+    /// end, the user is warned separately (History may not know where the files went).
+    func testAHistoryThatCantBeSavedIsAWarningNotAFailure() {
+        XCTAssertNil(RemovalExecutor.historyWarning(saved: true, kind: .trash))
+        XCTAssertEqual(RemovalExecutor.historyWarning(saved: false, kind: .trash)?.contains("where the files went"), true)
+        XCTAssertEqual(RemovalExecutor.historyWarning(saved: false, kind: .restore)?.contains("in the Trash"), true)
     }
 
     func testARestoreThatPutNothingBackIsRecordedAsFailed() async throws {

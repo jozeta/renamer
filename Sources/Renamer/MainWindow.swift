@@ -197,10 +197,12 @@ struct MainWindow: View {
             let outcome = await history.restore(request, protected: settings.protectedPaths)
             let files = outcome.done == 1 ? "1 file" : "\(outcome.done) files"
             if outcome.failures.isEmpty {
-                toasts.show("Put \(files) back", type: .ok)
+                toasts.show("Put \(files) back", type: outcome.historyWarning == nil ? .ok : .bad,
+                            description: outcome.historyWarning, duration: outcome.historyWarning == nil ? nil : 0)
             } else {
                 toasts.show("Put \(files) back; \(outcome.failures.count) stayed in the Trash", type: .bad,
-                            description: outcome.failures.first?.message, duration: 0)
+                            description: [outcome.failures.first?.message, outcome.historyWarning].compactMap { $0 }
+                                .joined(separator: " "), duration: 0)
             }
         }
     }

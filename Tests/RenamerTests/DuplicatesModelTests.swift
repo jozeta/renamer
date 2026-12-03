@@ -109,6 +109,27 @@ final class DuplicatesModelTests: XCTestCase {
         XCTAssertTrue(model.selected.isEmpty)
     }
 
+    /// A copy chosen in its identical group stays chosen, even when it is also what a related group
+    /// now keeps.
+    func testChangingTheRulesKeepsCopiesChosenInIdenticalGroups() async throws {
+        try write("zz.bin", "the same longer content")
+        try write("holiday photo (1).jpg", "the same longer content")
+        try write("holiday photo.jpg", "short")
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        // The identical group keeps zz.bin and chooses the copy; the related group (no zz.bin) keeps
+        // the larger file, which is that same copy.
+        model.rules = [.keepMatching("*/zz.bin"), .keepLargest]
+        let groups = try XCTUnwrap(model.result?.groups)
+        let identical = try XCTUnwrap(groups.first { $0.kind == .identical })
+        let chosen = Selection.toRemove(in: identical, rules: model.rules)
+        let overlapping = groups.filter { $0.kind != .identical }.map { model.keeper(of: $0) }.filter(chosen.contains)
+        XCTAssertFalse(overlapping.isEmpty, "the test needs a copy that a related group keeps: "
+                       + "\(groups.map { "\($0.kind) \($0.files.map(\.name)) keep \(model.keeper(of: $0).lastPathComponent)" })")
+        XCTAssertTrue(chosen.allSatisfy(model.isSelected))
+    }
+
     /// A gradient with a disc, as a PNG of the given size: two sizes look alike.
     private func picture(_ name: String, width: Int, height: Int) throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,

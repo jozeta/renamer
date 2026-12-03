@@ -9,11 +9,15 @@ All notable changes to renamer are listed here, newest first.
   Visually Similar filter. Scores go up to 99 and name the bits that differ and any difference in
   resolution. Settings → Duplicates: Similar images, Bits that may differ (8), Look-alike images
   (92). Image hashes are cached; images in the cloud that aren't downloaded are left out, and so
-  are image types that can't be decoded (such as SVG).
+  are image types that can't be decoded (such as SVG). Each image is paired with at most its 50 most
+  alike images, with a note when that limit was reached, so thousands of look-alikes stay fast.
 - Presets: save the steps under a name, apply them (renamer asks first when the current steps
   aren't saved), rename, delete, import and export them. Imported files are checked before use:
   size, format and version, text lengths, number ranges and regular expressions; steps that would
   fail those checks (an unfinished regular expression) can't be saved until they're fixed.
+- A regular expression that takes too long on a name (one that backtracks without end, typed or
+  from a shared preset) is stopped after a quarter of a second, and the preview names the step
+  and the file instead of hanging.
 - Export Report saves the duplicate groups shown as CSV (UTF-8, spreadsheet-safe: cells that would
   run as formulas are made text) or JSON, with scores, explanations, the file kept and the files
   chosen.

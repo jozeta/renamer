@@ -9,6 +9,9 @@ public struct RemovalOutcome: Sendable {
     public let failures: [JournalFailure]
     /// Bytes no longer in their folders (at most; APFS clones share storage). 0 for a restore.
     public let freed: Int64
+    /// Set when the history couldn't be saved at the end: the files were handled, but History may
+    /// not show it. Not a failure of any file.
+    public var historyWarning: String?
 }
 
 /// One file a restore would put back, checked against the disk now.
@@ -114,21 +117,19 @@ public actor RemovalExecutor {
                 try writer.recordRemoval(journal.id, index: index, trashed: trashed)
             } catch {
                 // Without a record, a crash would lose where the next files went: stop here.
-                journal.failures += Self.historyFailed(after: path, kind: kind, rest: Array(paths[(index + 1)...]))
+                journal.failures += Self.notAttempted(Array(paths[(index + 1)...]))
                 break
             }
         }
         return finish(journal, done: done, freed: freed)
     }
 
-    /// The history failed right after `path` was removed: that file is reported (it went, but History
-    /// may not know where), then every file after it, which wasn't tried.
-    static func historyFailed(after path: String, kind: Journal.Kind, rest: [String]) -> [JournalFailure] {
-        let name = (path as NSString).lastPathComponent
-        let message = kind == .permanentDelete
-            ? "“\(name)” was deleted, but the history could not be updated."
-            : "“\(name)” is in the Trash, but the history could not be updated, so it may not be restorable from History."
-        return [JournalFailure(path: path, message: message)] + notAttempted(rest)
+    /// What to tell the user when the finished journal couldn't be `saved`, or nil when it was.
+    static func historyWarning(saved: Bool, kind: Journal.Kind) -> String? {
+        guard !saved else { return nil }
+        return kind == .restore
+            ? "The history could not be saved, so History may still show these files in the Trash."
+            : "The history could not be saved, so History may not show where the files went."
     }
 
     /// One failure per file that wasn't tried because the history could not be updated.
@@ -176,13 +177,8 @@ public actor RemovalExecutor {
             }
             journal.removals?[position].restored = true
             restoredIndices.append(item.index)
-            do {
-                try writer.recordRestored(journal.id, index: position)
-            } catch {
-                // The file is back; only History may not know it if the app stops before the end.
-                journal.failures.append(JournalFailure(path: item.original,
-                                                       message: "“\(name)” is back, but the history could not be updated."))
-            }
+            // The file is back; if this record fails, the journal written at the end still says so.
+            try? writer.recordRestored(journal.id, index: position)
         }
         markRestored(restoredIndices, in: source)
         return finish(journal, done: restoredIndices.count, freed: 0)
@@ -203,9 +199,10 @@ public actor RemovalExecutor {
         // Done when anything was handled (failures are listed); failed when nothing was.
         final.state = done == 0 && !journal.failures.isEmpty ? .failed : .done
         final.finished = Date()
-        try? writer.write(final)
+        let saved = (try? writer.write(final)) != nil
         writer.close(final.id)
-        return RemovalOutcome(journal: final, done: done, failures: final.failures, freed: freed)
+        return RemovalOutcome(journal: final, done: done, failures: final.failures, freed: freed,
+                              historyWarning: Self.historyWarning(saved: saved, kind: final.kind))
     }
 
     /// Why the file at `path` is no longer the one in the summary, or nil when it still is.

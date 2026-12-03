@@ -25,11 +25,16 @@ public struct RegexOptions: Codable, Sendable, Equatable {
 public enum RegexError: Error, Equatable, Sendable {
     case invalidPattern(String)
     case unknownGroup(String)
+    /// A search on one name ran over `RegexStep.budget` and was stopped: the pattern backtracks
+    /// without end on names like that one.
+    case tooSlow
 
     public var message: String {
         switch self {
         case let .invalidPattern(reason): "The regular expression is not valid: \(reason)"
         case let .unknownGroup(group): "No group “\(group)” could be found. If the expression has one, use its number instead, such as $2."
+        case .tooSlow: "The regular expression takes too long and was stopped. Make it simpler, for example "
+            + "without a repeat inside a repeat such as (\\w+)*."
         }
     }
 }
@@ -37,6 +42,10 @@ public enum RegexError: Error, Equatable, Sendable {
 /// Regex replace and extract. Replacements are expanded here (not by NSRegularExpression's template
 /// syntax) so `$1`, `${name}`, `\$` and `\\` behave the same everywhere and can be validated up front.
 public enum RegexStep {
+    /// How long one search on one name may take. Real patterns take microseconds; one that
+    /// backtracks without end (from a shared preset, say) would otherwise hang the preview.
+    static let budget: Duration = .milliseconds(250)
+
     public static func validate(_ options: RegexOptions) -> RegexError? {
         do throws(RegexError) {
             let compiled = try Compiled(options)
@@ -72,8 +81,8 @@ public enum RegexStep {
             group = try options.group.map { group throws(RegexError) in try compiled.groupIndex(group) } ?? 0
         }
 
-        func replace(_ text: String) -> String {
-            var matches = compiled.matches(in: text)
+        func replace(_ text: String) throws(RegexError) -> String {
+            var matches = try compiled.matches(in: text)
             switch options.occurrence {
             case .all: break
             case .first: matches = Array(matches.prefix(1))
@@ -89,8 +98,8 @@ public enum RegexStep {
             return result as String
         }
 
-        func extract(_ text: String) -> String {
-            guard let match = compiled.matches(in: text).first else { return text }
+        func extract(_ text: String) throws(RegexError) -> String {
+            guard let match = try compiled.matches(in: text).first else { return text }
             let range = match.range(at: group)
             guard range.location != NSNotFound else { return "" }
             return (text as NSString).substring(with: range)
@@ -118,8 +127,23 @@ public enum RegexStep {
             groups = Self.capturingGroups(in: options.pattern)
         }
 
-        func matches(in text: String) -> [NSTextCheckingResult] {
-            regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length))
+        /// Every match, or `.tooSlow` when the search runs over the budget. `.reportProgress` makes ICU
+        /// call back during a long search, so a runaway one is stopped, not just noticed afterwards.
+        func matches(in text: String) throws(RegexError) -> [NSTextCheckingResult] {
+            let clock = ContinuousClock()
+            let deadline = clock.now + RegexStep.budget
+            var found: [NSTextCheckingResult] = []
+            var tooSlow = false
+            regex.enumerateMatches(in: text, options: [.reportProgress],
+                                   range: NSRange(location: 0, length: (text as NSString).length)) { match, _, stop in
+                if let match { found.append(match) }
+                if clock.now > deadline {
+                    tooSlow = true
+                    stop.pointee = true
+                }
+            }
+            if tooSlow { throw .tooSlow }
+            return found
         }
 
         /// A group by number ("2") or name ("year"), as an index into a match.

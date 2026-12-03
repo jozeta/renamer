@@ -6,6 +6,12 @@ import FileCore
 /// their own to count reads.
 public protocol PixelReader: Sendable {
     func grayscale(_ url: URL, side: Int) throws -> [Float]
+    /// Whether files of this type can be read at all; others are left out, not reported as damaged.
+    func canRead(_ type: UTType) -> Bool
+}
+
+extension PixelReader {
+    public func canRead(_ type: UTType) -> Bool { ImagePixels.canRead(type) }
 }
 
 public struct SystemPixelReader: PixelReader {
@@ -20,6 +26,8 @@ public struct VisualResult: Sendable {
     public let pairs: [PairScore]
     /// Images that could not be read or decoded.
     public let issues: [ScanIssue]
+    /// What was limited, such as images with more look-alikes than `neighbours`.
+    public var warnings: [String] = []
 }
 
 /// Finds images that show the same picture (resized, recompressed, rotated by EXIF) by perceptual
@@ -31,9 +39,13 @@ public struct VisualMatcher: Sendable {
     let cache: HashCache?
     let concurrency: Int
     let reader: any PixelReader
+    /// Each image is paired with at most this many of its most alike images. Thousands that look
+    /// the same (blank screenshots) would otherwise make millions of pairs.
+    let neighbours: Int
 
     public init(algorithm: PerceptualAlgorithm = .dct, configuration: ScoringConfiguration = ScoringConfiguration(),
-                cache: HashCache?, concurrency: Int = 4, reader: any PixelReader = SystemPixelReader()) {
+                cache: HashCache?, concurrency: Int = 4, reader: any PixelReader = SystemPixelReader(), neighbours: Int = 50) {
+        self.neighbours = max(1, neighbours)
         self.algorithm = algorithm
         self.configuration = configuration
         self.cache = cache
@@ -54,7 +66,7 @@ public struct VisualMatcher: Sendable {
         }
         let images = items.filter { item in
             !item.isDirectory && !item.isCloudPlaceholder && item.size > 0 && !copies.contains(item.url)
-                && (item.contentType.map { $0.conforms(to: .image) && ImagePixels.canRead($0) } ?? false)
+                && (item.contentType.map { $0.conforms(to: .image) && reader.canRead($0) } ?? false)
         }
         let (hashes, issues) = try await hash(images, progress: progress)
 
@@ -69,18 +81,26 @@ public struct VisualMatcher: Sendable {
             return value
         }
         var pairs: [PairScore] = []
-        for (position, (index, hash)) in hashed.enumerated() {
-            if position % 200 == 0 { try Task.checkCancellation() }
-            let matches = tree.within(configuration.imageDistance, of: hash)
-                .filter { $0.value > index }
-                .sorted { $0.value < $1.value }
-            for match in matches {
-                if let pair = score(images[index], images[match.value], distance: match.distance, metadata: details) {
+        var paired = Set<[Int]>()
+        var crowded = 0
+        for (index, hash) in hashed {
+            try Task.checkCancellation()
+            let alike = tree.within(configuration.imageDistance, of: hash).filter { $0.value != index }
+            if alike.count > neighbours { crowded += 1 }
+            let nearest = alike.sorted { ($0.distance, $0.value) < ($1.distance, $1.value) }.prefix(neighbours)
+            for match in nearest where paired.insert([min(index, match.value), max(index, match.value)]).inserted {
+                let (first, second) = (min(index, match.value), max(index, match.value))
+                if let pair = score(images[first], images[second], distance: match.distance, metadata: details) {
                     pairs.append(pair)
                 }
             }
         }
-        return VisualResult(pairs: pairs, issues: issues)
+        var result = VisualResult(pairs: pairs, issues: issues)
+        if crowded > 0 {
+            result.warnings = ["\(crowded) images look like more than \(neighbours) others; each was compared only with the "
+                               + "\(neighbours) most alike."]
+        }
+        return result
     }
 
     /// The visual base less one point per differing bit, plus the name and details points of

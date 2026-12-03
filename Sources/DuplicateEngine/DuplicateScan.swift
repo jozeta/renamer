@@ -128,6 +128,7 @@ public struct DuplicateScan: Sendable {
         let identical = groups.filter { $0.kind == .identical }
         let byURL = Dictionary(files.map { ($0.url, $0) }) { first, _ in first }
         var visual: [PairScore] = []
+        var warnings: [String] = []
         if options.findSimilarImages {
             send(.stage(.comparingImages))
             let matcher = VisualMatcher(algorithm: options.imageAlgorithm, configuration: options.scoring, cache: cache,
@@ -135,15 +136,15 @@ public struct DuplicateScan: Sendable {
             let found = try await matcher.pairs(files, identical: identical) { send(.progress($0)) }
             visual = found.pairs
             issues += found.issues
+            warnings += found.warnings
         }
 
-        var warnings: [String] = []
         var related: [PairScore] = []
         if options.findSimilarNames {
             send(.stage(.comparingNames))
             let named = files.filter { $0.size > 0 }
             let (pairs, blockWarnings) = Blocking().candidatePairs(named)
-            warnings = blockWarnings
+            warnings += blockWarnings
             // A pair that looks alike is shown once, as visually similar (its names are in its evidence).
             let alike = Set(visual.flatMap { [Self.key($0.first, $0.second), Self.key($0.second, $0.first)] })
             related = try score(pairs, of: named).filter { !alike.contains(Self.key($0.first, $0.second)) }

@@ -53,13 +53,16 @@ struct DuplicatesView: View {
     private func report(_ outcome: RemovalOutcome, permanently: Bool) {
         let files = outcome.done == 1 ? "1 file" : "\(outcome.done) files"
         if outcome.failures.isEmpty {
-            toasts.show(permanently ? "Deleted \(files) permanently" : "Moved \(files) to the Trash", type: .ok,
-                        description: permanently ? nil : "Put them back from History if you need to.")
+            toasts.show(permanently ? "Deleted \(files) permanently" : "Moved \(files) to the Trash",
+                        type: outcome.historyWarning == nil ? .ok : .bad,
+                        description: outcome.historyWarning ?? (permanently ? nil : "Put them back from History if you need to."),
+                        duration: outcome.historyWarning == nil ? nil : 0)
         } else {
             let failed = outcome.failures.count == 1 ? "1 file was left as it is" : "\(outcome.failures.count) files were left as they are"
             toasts.show(failed, type: .bad,
                         description: (outcome.failures.first.map { "\($0.message) " } ?? "")
-                            + "History lists each file. \(outcome.done == 0 ? "Nothing" : files) removed.",
+                            + "History lists each file. \(outcome.done == 0 ? "Nothing" : files) removed."
+                            + (outcome.historyWarning.map { " \($0)" } ?? ""),
                         duration: 0)
         }
     }

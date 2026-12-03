@@ -91,13 +91,15 @@ private struct SavePresetSheet: View {
     }
 
     var body: some View {
+        // Checked once per pass: it encodes and checks every step.
+        let problem = model.presetProblem
         VStack(alignment: .leading, spacing: 12) {
             Text("Save Steps as Preset").font(.title2.bold())
             TextField("Name", text: $name, prompt: Text("Photos by date"))
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(save)
-            if let problem = model.presetProblem {
-                Text("These steps can't be saved yet. \(problem)")
+            if let problem {
+                Text("These steps can’t be saved yet. \(problem)")
                     .foregroundStyle(.red)
             } else {
                 Text(replaces.map { "Replaces the preset “\($0.name)”." }
@@ -110,7 +112,7 @@ private struct SavePresetSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(replaces == nil ? "Save" : "Replace", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!(1...PresetCodec.maximumName).contains(trimmed.count) || model.presetProblem != nil)
+                    .disabled(!(1...PresetCodec.maximumName).contains(trimmed.count) || problem != nil)
             }
         }
         .padding(20)

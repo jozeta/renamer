@@ -32,6 +32,21 @@ final class PipelineTests: XCTestCase {
         RenameStep(target: target, kind: kind)
     }
 
+    /// A pattern that backtracks without end (here hours on a 41-character name) stops with an error
+    /// instead of hanging the preview; presets from other people can carry such a pattern.
+    func testARegexThatTakesTooLongStopsThePreviewWithAnError() throws {
+        let files = try items([String(repeating: "a", count: 40) + "-.txt", "b.txt"])
+        let pipeline = Pipeline(steps: [step(.regex(RegexOptions(pattern: #"^(\w+\s?)*$"#, replacement: "x")))])
+        let start = Date()
+        let proposals = PipelineEngine.apply(pipeline, to: files, context: context)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        for proposal in proposals {
+            guard case let .error(message) = proposal.status else { return XCTFail("\(proposal.status)") }
+            XCTAssertTrue(message.contains("takes too long"), message)
+            XCTAssertEqual(proposal.newName, proposal.item.name)
+        }
+    }
+
     func testTheSpecExamplePipeline() throws {
         var number = NumberOptions()
         number.padding = 3

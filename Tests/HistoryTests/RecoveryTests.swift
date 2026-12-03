@@ -129,6 +129,22 @@ final class RecoveryTests: XCTestCase {
         XCTAssertEqual(store.all().map(\.id), [stuck.id])
     }
 
+    /// A failed rename that was undone left nothing stuck; an interrupted trash is never recovered
+    /// (History shows what went where). Both age out.
+    func testPruneRemovesOldUndoneFailuresAndInterruptedRemovals() throws {
+        let old = Date(timeIntervalSinceNow: -400 * 86_400)
+        let writer = JournalWriter(directory: historyDir)
+        var failed = Journal(created: old, kind: .rename, entries: [])
+        failed.state = .failed
+        var undo = Journal(created: old, kind: .undo, undoOf: failed.id, entries: [])
+        undo.state = .done
+        let interrupted = Journal(created: old, kind: .trash, removals: []) // still .running
+        for journal in [failed, undo, interrupted] { try writer.write(journal) }
+        let store = HistoryStore(directory: historyDir)
+        store.prune(olderThan: 90)
+        XCTAssertEqual(store.all().map(\.id), [])
+    }
+
     func testOnlyFailedRenamesNeedAttention() {
         var rename = Journal(kind: .rename, entries: [])
         var trash = Journal(kind: .trash, removals: [])

@@ -79,12 +79,14 @@ public enum PipelineEngine {
         let regexes = preparedRegexes(steps)
         let (globalIndex, folderIndex) = positions(of: items, pipeline: pipeline, context: context)
 
-        return items.indices.map { index in
+        // A regex that ran too long on one name stops the whole preview, like a step that can't run.
+        var stopped: String?
+        let proposals = items.indices.map { index in
             let item = items[index]
             var warnings: [String] = []
             var parts = item.isDirectory ? NameParts(stem: item.name, ext: "") : item.nameParts(context.extensionPolicy)
 
-            for step in steps {
+            for step in steps where stopped == nil {
                 let current: String = switch step.target {
                 case .name: parts.stem
                 case .ext: parts.ext
@@ -93,7 +95,14 @@ public enum PipelineEngine {
                 let input = StepInput(values: TokenValues(item: item, stem: parts.stem, counter: globalIndex[index] + 1),
                                       templates: templates, regexes: regexes, context: context,
                                       numberIndex: { $0.resetPerFolder ? folderIndex[index] : globalIndex[index] })
-                let changed = run(step, on: current, input, warnings: &warnings)
+                let changed: String
+                do throws(RegexError) {
+                    changed = try run(step, on: current, input, warnings: &warnings)
+                } catch {
+                    let position = (pipeline.steps.firstIndex { $0.id == step.id } ?? 0) + 1
+                    stopped = "Step \(position), on “\(item.name)”: \(error.message)"
+                    break
+                }
                 switch step.target {
                 case .name: parts = NameParts(stem: changed, ext: parts.ext)
                 case .ext: parts = NameParts(stem: parts.stem, ext: changed)
@@ -108,6 +117,8 @@ public enum PipelineEngine {
             return RenameProposal(item: item, newName: newName, status: unchanged ? .unchanged : .ok,
                                   warnings: Array(Set(warnings)).sorted())
         }
+        if let stopped { return items.map { RenameProposal(item: $0, newName: $0.name, status: .error(stopped)) } }
+        return proposals
     }
 
     // MARK: Steps
@@ -121,7 +132,8 @@ public enum PipelineEngine {
         let numberIndex: (NumberOptions) -> Int
     }
 
-    private static func run(_ step: RenameStep, on text: String, _ input: StepInput, warnings: inout [String]) -> String {
+    private static func run(_ step: RenameStep, on text: String, _ input: StepInput,
+                            warnings: inout [String]) throws(RegexError) -> String {
         let (values, templates, context, numberIndex) = (input.values, input.templates, input.context, input.numberIndex)
         switch step.kind {
         case let .insert(_, position):
@@ -135,9 +147,9 @@ public enum PipelineEngine {
             warnings += rendered.warnings
             return rendered.text
         case .regex:
-            return input.regexes[step.id]?.replace(text) ?? text
+            return try input.regexes[step.id]?.replace(text) ?? text
         case .regexExtract:
-            return input.regexes[step.id]?.extract(text) ?? text
+            return try input.regexes[step.id]?.extract(text) ?? text
         case let .number(options):
             let number = options.text(at: numberIndex(options))
             return options.position == .prefix ? number + options.separator + text : text + options.separator + number

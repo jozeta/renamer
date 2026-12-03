@@ -82,6 +82,23 @@ final class VisualMatcherTests: XCTestCase {
         XCTAssertTrue(result.issues.contains { $0.url.lastPathComponent == "broken.png" })
     }
 
+    /// Many images that look the same (blank screenshots, say) would pair every one with every other;
+    /// each is paired only with its nearest few, with a warning, so memory stays bounded.
+    func testEachImageIsPairedWithAtMostItsNearestLookAlikes() async throws {
+        let picture = try TestImages.draw(.harbour, width: 200, height: 150)
+        var items: [FileItem] = []
+        for index in 0..<6 {
+            try TestImages.write(picture, to: url("same-\(index).jpg"), type: .jpeg, quality: 0.3 + Double(index) * 0.1)
+            items.append(try FileItem.load(url("same-\(index).jpg")))
+        }
+        let matcher = VisualMatcher(cache: nil, neighbours: 2)
+        let result = try await matcher.pairs(items) { _ in }
+        XCTAssertFalse(result.pairs.isEmpty)
+        // At most images × neighbours pairs (one image may be picked by many), not all 15.
+        XCTAssertLessThanOrEqual(result.pairs.count, 6 * 2)
+        XCTAssertEqual(result.warnings.count, 1)
+    }
+
     /// SVG is an image type, but ImageIO can't decode it: such files are left out, not called damaged.
     func testImagesOfATypeThatCantBeDecodedAreLeftOutQuietly() async throws {
         try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>"#.utf8).write(to: url("icon.svg"))
