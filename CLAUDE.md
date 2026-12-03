@@ -35,8 +35,8 @@ which is the easiest way to drive the app in a check.
 - `Sources/History/`: operation journal, undo and Trash-restore planning
 - `Sources/Renamer/`: the SwiftUI app; `DesignSystem/LadaGlass.swift` is the copied Låda Glass file;
   `Files/` (list and preview table), `Renamer/` (pipeline editor, step editor, confirmation),
-  `Duplicates/` (setup, progress, results, comparison), `History/` (history, undo, recovery
-  banner), `Settings/`
+  `Duplicates/` (setup, progress, results, comparison, selection bar, removal confirmation),
+  `History/` (history, undo, restore, recovery banner), `Settings/`
 - `Tests/<Target>Tests/`: XCTest per target
 
 Engines never import SwiftUI or AppKit; the app never touches the file system except through
@@ -77,9 +77,17 @@ FileCore.
   display filter, so lowering it on the results needs no new scan; savings are claimed only for
   identical groups (related files aren't copies); `NameNormalizer.stem` (strips `_001`) is only the
   blocking key, scoring uses `copyStem` so numbered series stay apart.
+- Gotchas learned in phase 4: removals and restores are journals too (`kind` trash /
+  permanentDelete / restore, `removals` instead of `entries`); an interrupted one is not a rename to
+  recover (`Kind.isRemoval`). Each file is checked (inode, size, date) right before it is removed.
+  Restore goes through `renamex_np(RENAME_EXCL)` and takes the original as a path string. A bottom
+  `safeAreaInset` on the `NavigationSplitView` doesn't shrink the detail column; put it on the
+  detail content. `.tint(.red)` needs `.borderedProminent` to show on macOS.
 - Driving the app in a check: System Events' `entire contents` returns nothing for this window;
   walk `UI elements` recursively, select list rows with `set selected of row n` (lists in tree
-  order: sidebar, steps, preview) and set text fields with `set value`. Temporary folders are
+  order: sidebar, steps, preview) and set text fields with `set value`. The window doesn't always
+  open in the same place, so press controls by their accessibility path (sheets are
+  `group 1 of sheet 1 of window 1`) rather than clicking screen coordinates. Temporary folders are
   under `/private`, which is protected by default, so demo files go in a folder you allow.
 - UI text in English, all strings in the String Catalog; date tokens default to `en_US_POSIX`.
 

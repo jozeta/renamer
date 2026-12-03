@@ -13,6 +13,12 @@ All notable changes to renamer are listed here, newest first.
 - Settings → Duplicates: hash, what is compared, smallest file, empty files, files read at once and
   the scoring points.
 - ⌘1, ⌘2 and ⌘3 switch between Renamer, Duplicates and History.
+- Removing duplicates: rules choose every file but one in each identical group (keep the oldest,
+  newest, largest, smallest, shortest path, or the one in a preferred folder); likely-related
+  groups only when you ask. Move to Trash… (⌘⌫) after a summary of every file; Delete
+  Permanently… as a separate action with its own confirmation; Restore… from History. Each file is
+  checked again just before it goes, and every removal is journaled as it happens.
+- The status bar now sits under the content instead of covering its last row.
 - A rename that failed part-way can be undone (History, or ⌥⌘Z) for the items left at their new
   names.
 - Undo is all or nothing: if a file is gone or was replaced or saved over after the undo was shown,

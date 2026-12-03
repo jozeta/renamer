@@ -3,8 +3,8 @@
 A native macOS power renamer and duplicate finder for people who manage large file collections:
 photos, video, documents, archives and source code.
 
-**Version:** 0.1.0 · **Status:** early development. Adding files, the Renamer, History and finding
-duplicates work; removing duplicates comes next (see the roadmap).
+**Version:** 0.1.0 · **Status:** early development. Adding files, the Renamer, History, finding
+duplicates and removing them work; visually similar images and presets come next (see the roadmap).
 Started 2026-12-03.
 
 ## What it does
@@ -14,14 +14,17 @@ Started 2026-12-03.
   `{created:yyyy-MM-dd}_{parent}_{counter:000}_{name}`), see a live preview that highlights every
   change and every problem (collisions, invalid names, protected folders) before anything is
   touched, then rename safely: two-phase, journaled, rolled back on any failure, undoable.
-- **History:** every rename and undo is recorded with each file's old and new name. Undo shows
+- **History:** every rename, undo, removal and restore is recorded with each file's old and new
+  name or where it went. Undo shows
   what would go back before anything moves. If renamer stops in the middle of a rename (a crash,
   a power cut), it offers to roll back or finish the next time it starts.
 - **Duplicates:** search folders and drives for identical files (SHA-256, with a size filter and
   a hash cache) and for *likely related* files (similar names, sizes, dates and photo details).
   Every group gets a 0–100 score that explains itself point by point; only identical content
-  scores 100. A search never moves or deletes anything. (Coming next: choosing which copies to
-  remove, moved to the Trash with a full summary first, and visually similar images.)
+  scores 100. A search never moves or deletes anything. Then choose which copies to remove: rules
+  pick a file to keep in every identical group, you change what you like, and the chosen files go
+  to the Trash after a full summary. Restore them from History. (Coming next: visually similar
+  images.)
 
 Native SwiftUI and AppKit, no third-party code, no network access.
 
@@ -36,6 +39,9 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 - History with undo, and recovery of an interrupted rename at the next start.
 - Duplicates: identical files by size and hash (SHA-256, or SHA-1/MD5 for compatibility) with a
   hash cache, and likely-related files by name and details, each scored with its evidence.
+- Removing duplicates: rules for which file to keep (oldest, newest, largest, smallest, shortest
+  path, a preferred folder), a summary of every file first, Move to Trash, a separate Delete
+  Permanently, and Restore from History.
 - Adding files and folders by drop, ⌘O or Finder; file details; protected folders.
 
 The [design](docs/superpowers/specs/2026-12-03-renamer-design.md) describes the whole app. Older
@@ -48,7 +54,7 @@ versions are listed in [CHANGELOG.md](CHANGELOG.md).
 | 1. Foundation | App window, sidebar, status bar, Settings, About, folder scanning, file metadata (incl. EXIF), protected folders, app bundle script | done (unreleased) |
 | 2. Renamer | Rename steps, tokens, regex, numbering, live preview, safe execution with rollback, crash recovery, undo, History | done (unreleased) |
 | 3. Duplicate finder | Exact hashing with cache, name/metadata/fuzzy matching, explained scores, grouping, comparison view | done (unreleased) |
-| 4. File management | Selection rules, recommended keeper, live savings, Trash and restore, permanent delete | planned |
+| 4. File management | Selection rules, recommended keeper, live savings, Trash and restore, permanent delete | done (unreleased) |
 | 5. Advanced | Perceptual image hashing, saved presets, CSV/JSON reports, performance on 100k+ files | planned |
 
 ## Screenshots
@@ -73,6 +79,14 @@ versions are listed in [CHANGELOG.md](CHANGELOG.md).
   <tr>
     <td><img src="docs/screenshots/settings-duplicates.png" alt="Duplicates settings" width="300"><br>Settings → Duplicates: what is compared, and the points per signal</td>
     <td></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/duplicates-choose.png" alt="Choosing which copies to remove" width="420"><br>Choosing what to remove: every file but the one the rules keep (green seal) is ticked in identical groups</td>
+    <td><img src="docs/screenshots/remove-confirm.png" alt="The summary before moving files to the Trash" width="420"><br>The summary before anything moves: every file with its full path, and the space freed</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/delete-permanently.png" alt="The permanent delete confirmation" width="420"><br>Delete Permanently: a separate action that needs its own checkbox</td>
+    <td><img src="docs/screenshots/history-removals.png" alt="Removals in History" width="420"><br>History: each removal and restore, and where every file is now</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/settings-scanning.png" alt="Scanning settings" width="420"><br>Settings → Scanning: what a folder scan includes</td>
@@ -277,8 +291,36 @@ file under two names) are one file, not duplicates; symlinks and packages (apps,
 are not compared. Files in iCloud or another cloud folder that
 aren't downloaded are never downloaded: they are compared by name and details only.
 
+**Choose what to remove.** After a search, every identical group has all its files but one
+ticked in the Remove column; the green seal marks the file kept. Which one is kept is set in the
+bar under the results: *Keep* the oldest (the default), newest, largest, smallest or shortest path,
+and *Prefer Folder…* to keep the file inside a folder you choose first when a group has one there
+(the chip shows it; ✕ removes it). Apply to Identical Groups chooses again with the current rules.
+Tick or untick any file; Invert swaps a group's choice; Clear unticks everything. Likely-related
+groups are never ticked for you, because their files aren't proven copies: use Apply Rules to This
+Group, or tick files yourself. The bar shows how many files are chosen and up to how much space
+that frees. The rules are remembered.
+
+**Move to the Trash.** Move to Trash… (⌘⌫) shows a summary first: every file with its full path and
+size, files that aren't identical copies under "Not identical, chosen by you", files in protected
+folders that can't be removed and why, and the space freed. If every file of a group is ticked,
+you confirm that separately. Each file is checked again just before it goes: one that was changed,
+replaced or removed since the search is left alone and reported. A file is never deleted instead
+when its volume has no Trash. Removed files leave the results and the Renamer list.
+
+**Delete permanently.** More → Delete Permanently… (or Duplicates → Delete Chosen Files
+Permanently…) skips the Trash. The summary needs a ticked "I understand these files can't be
+restored" before the red button works. The deletion is listed in History, which says it can't be
+undone.
+
+**Restore from the Trash.** In History, select a "Moved … to the Trash" operation and choose
+Restore…. It lists what goes back, and what can't: a file no longer in the Trash, or whose name has
+been taken in its folder since (nothing is ever overwritten). Restored files show "Put back"; the
+operation shows Restored, or Partly restored. If renamer stops in the middle of a removal, History
+shows which files reached the Trash, and those can be restored the same way.
+
 **Keyboard shortcuts.** ⌘1 Renamer · ⌘2 Duplicates · ⌘3 History · ⌘O add files · ⌘R rename all · ⇧⌘R rename selected · ⌥⌘Z undo last
-rename · ⌥⌘I inspector · Delete remove rows from the list · ⌘, settings.
+rename · ⌘⌫ move chosen duplicates to the Trash · ⌥⌘I inspector · Delete remove rows from the list · ⌘, settings.
 
 **When something can't be read.** The status bar shows "N could not be read"; click it for the
 paths and reasons (usually permissions or macOS privacy settings).
