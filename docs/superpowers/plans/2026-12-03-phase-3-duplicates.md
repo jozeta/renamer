@@ -136,7 +136,7 @@ Test `Tests/DuplicateEngineTests/SimilarityTests.swift`, `Tests/DuplicateEngineT
 **Files:** Create `Sources/DuplicateEngine/DuplicateScan.swift`; Test `Tests/DuplicateEngineTests/DuplicateScanTests.swift`
 
 **Interfaces:**
-- Produces: `public struct DuplicateScanOptions: Codable, Sendable, Equatable { algorithm; findExact = true; findSimilarNames = true; minimumSize: Int64 = 1; concurrency = 4; scoring: ScoringConfiguration }`;
+- Produces: `public struct DuplicateScanOptions: Codable, Sendable, Equatable { algorithm; findExact = true; findSimilarNames = true; minimumSize: Int64 = 1; includeEmptyFiles = true (minimumSize would otherwise drop the empty files their group needs); concurrency = 4; scoring: ScoringConfiguration }`;
   `public enum DuplicateScanEvent: Sendable { case stage(String), progress(HashProgress), issue(ScanIssue), finished(DuplicateResult) }`;
   `public struct DuplicateResult: Sendable { groups: [DuplicateGroup]; issues: [ScanIssue]; warnings: [String]; filesCompared: Int; potentialSaving: Int64 }`;
   `public struct DuplicateScan { init(options:, cache: HashCache?); func run(_ items: [FileItem]) -> AsyncStream<DuplicateScanEvent> }`
