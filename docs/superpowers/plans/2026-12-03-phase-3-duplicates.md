@@ -104,9 +104,10 @@ Test `Tests/DuplicateEngineTests/SimilarityTests.swift`, `Tests/DuplicateEngineT
 **Interfaces:**
 - Produces: `public enum Similarity { static func levenshtein(_:_:) -> Double` (normalized 0…1)
   `; static func jaroWinkler(_:_:) -> Double; static func tokenJaccard(_:_:) -> Double }`;
-  `public struct Blocking { init(maxBlockSize: Int = 500); func candidatePairs(_ items: [FileItem]) -> (pairs: [(Int, Int)], warnings: [String]) }`
-  (blocks: same normalized stem; shared first token ≥ 3 chars; same extension + size bucket
-  (log2)); pairs deduplicated.
+  `public struct Blocking { init(maxBlockSize: Int = 500, window: Int = 50); func candidatePairs(_ items: [FileItem]) -> (pairs: [CandidatePair], warnings: [String]) }`
+  (blocks: same normalized stem; shared first word ≥ 3 chars; pairs deduplicated. No size-bucket block:
+  identical content is found by hashing, and size + type alone scores below 50. A block over
+  `maxBlockSize` is compared only between `window` neighbours in name order, with a warning.)
 - [ ] **Step 1: Failing tests:** Levenshtein("kitten","sitting") = 1 − 3/7; Jaro-Winkler("MARTHA","MARHTA") ≈ 0.961;
   Jaccard of `"holiday photo"` vs `"photo holiday 2"` = 2/3; blocking finds `"report.pdf"`/`"Report (1).pdf"`;
   never pairs an item with itself; a block of 2 000 names yields a warning and ≤ 500·499/2 pairs from it (Review Focus 4).
