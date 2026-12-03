@@ -70,7 +70,7 @@ Test `Tests/RenameEngineTests/TextOperationsTests.swift`
     `public var title: String` (short English summary for the list, e.g. "Replace “IMG_” with “”").
   - `enum TextOperations { static func apply(_ kind: RenameStep.Kind, to text: String) -> String }`
     for the context-free kinds.
-- [ ] **Step 1: Failing tests** (one per kind): replace first/last/all, case-insensitive
+- [x] **Step 1: Failing tests** (one per kind): replace first/last/all, case-insensitive
   (`"IMG_img_"`, find `img_`, all, insensitive → `""`); insert at start/end/index 2/after "_"/
   before "_" (missing anchor → unchanged); removeRange clamped (`"abc"`, from 1 count 10 → `"a"`);
   removeFirst(2)/removeLast(2) on `"åäö"` → `"ö"`/`"å"`; case styles on `"hello wORLD ö"`:
@@ -79,7 +79,7 @@ Test `Tests/RenameEngineTests/TextOperationsTests.swift`
   removeDiacritics `"Räksmörgås"` → `"Raksmorgas"`; replaceSpaces `"a b c"` `"_"` → `"a_b_c"`;
   replaceCharacters set `"[]"` with `"-"`; unicodeNormalize nfc turns `"a\u{30A}"` into `"\u{E5}"`
   (compare scalars). `RenameStep` round-trips through JSON for every kind.
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add rename steps and text operations`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add rename steps and text operations`.
 
 ### Task 2: Regex steps
 
@@ -92,12 +92,12 @@ Test `Tests/RenameEngineTests/TextOperationsTests.swift`
   Replacement uses `$1`, `${name}`; named groups are converted to numbered templates via
   `NSRegularExpression` capture names (macOS 14 supports `(?<name>…)`; map `${name}` → `$n` by
   scanning the pattern's named groups in order). No match: `extract` returns the input unchanged.
-- [ ] **Step 1: Failing tests:** `"IMG_20240621_1405"` pattern `IMG_(\d{4})(\d{2})(\d{2})_.*`
+- [x] **Step 1: Failing tests:** `"IMG_20240621_1405"` pattern `IMG_(\d{4})(\d{2})(\d{2})_.*`
   replacement `$1-$2-$3` → `"2024-06-21"`; named `(?<y>\d{4})` with `${y}` works; greedy `a.*b`
   vs lazy `a.*?b` on `"a1b2b"` → `"X"` vs `"X2b"` (replacement `X`, first); case-insensitive;
   first occurrence only; extract group 1 / group `y` / whole match; invalid `"(["` → `.invalidPattern`
   with a non-empty message; `${nope}` → `.unknownGroup("nope")`.
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add regex replace and extract steps`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add regex replace and extract steps`.
 
 ### Task 3: Tokens and templates
 
@@ -118,14 +118,14 @@ Test `Tests/RenameEngineTests/TemplateTests.swift`
     `exif.date[:fmt]`, `exif.camera` (make), `exif.model`. `{{` and `}}` are literal braces.
     Formats reject `/` and `:` → `badFormat` (use `-`). A missing value renders `""` and adds a
     warning like "No EXIF date for IMG_1.png".
-- [ ] **Step 1: Failing tests:** fixed context (now 2026-12-03 10:00:00 UTC, tz UTC) and a
+- [x] **Step 1: Failing tests:** fixed context (now 2026-12-03 10:00:00 UTC, tz UTC) and a
   FileItem built in a temp dir with `created` set via `setAttributes([.creationDate: …])`:
   `{created:yyyy-MM-dd}_{parent}_{counter:000}_{name}` with counter 1, parent "Photos", stem
   "Holiday" → `"2026-12-03_Photos_001_Holiday"` (created set to 2026-12-03); `{year}{month}{day}`;
   `{{literal}}` → `"{literal}"`; `{bogus}` → `unknownToken("bogus", position: 0)`; `{created`
   → `unclosedBrace`; `{created:yyyy/MM}` → `badFormat`; `{exif.date}` on a text file → `""` + 1
   warning; injected `imageMetadata` returning a date/camera → rendered.
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add the token template engine`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add the token template engine`.
 
 ### Task 4: Numbering, sorting and the pipeline
 
@@ -147,14 +147,14 @@ Test `Tests/RenameEngineTests/PipelineTests.swift`
     `.error(message)`), number step inserts `separator` between number and name. Output order =
     input order. `status` here is only `.unchanged`/`.ok`/`.error`; Task 5 adds validation.
     Folders (`isDirectory`) get no extension split.
-- [ ] **Step 1: Failing tests:** the spec's example pipeline (remove "IMG_", regex extract date,
+- [x] **Step 1: Failing tests:** the spec's example pipeline (remove "IMG_", regex extract date,
   lowercase, spaces→_, insert `{created:yyyy-MM-dd}_` at start, number suffix padding 3, ext kept)
   on `["IMG_20240621 Beach.JPG", "IMG_20240622 Hike.JPG"]` gives exact expected names;
   numbering with start 10, increment 5, padding 4 prefix; resetPerFolder across two folders
   restarts; sort by size orders numbers; disabled step is skipped; ext target `.JPG`→lowercase
   `.jpg`; filename target on `archive.tar.gz`; invalid regex step → all `.error`; unchanged
   name → `.unchanged`.
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add numbering, sorting and the rename pipeline`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add numbering, sorting and the rename pipeline`.
 
 ### Task 5: Validation, collisions and diff
 
@@ -174,12 +174,12 @@ Test `Tests/RenameEngineTests/ValidationTests.swift`, `Tests/RenameEngineTests/N
     normalization-insensitive). Default `caseInsensitive` reads `volumeSupportsCaseSensitiveNamesKey`.
   - `public struct NameDiff: Equatable, Sendable { public enum Part: Equatable, Sendable { case same(String), added(String), removed(String) }; public let parts: [Part]; public static func between(_ old: String, _ new: String) -> NameDiff }`
     (Character-level `CollectionDifference`, adjacent parts merged).
-- [ ] **Step 1: Failing tests:** `a.txt→b.txt` + `c.txt→b.txt` both error; swap a↔b both ok
+- [x] **Step 1: Failing tests:** `a.txt→b.txt` + `c.txt→b.txt` both error; swap a↔b both ok
   (targets are batch sources); `x.txt→X.TXT` + `y.txt→x.txt` on case-insensitive → both error;
   same on case-sensitive closure → ok; target exists outside batch → error; `"a/b"` → error;
   protected rule → error; folder + its child in batch → both error; leading dot → ok + warning.
   NameDiff `"IMG_1.jpg"`→`"img_1.jpg"` = removed "IMG", added "img", same "_1.jpg".
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add rename validation, collision checks and name diff`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add rename validation, collision checks and name diff`.
 
 ### Task 6: Journal and two-phase execution with rollback
 
@@ -200,11 +200,11 @@ Test `Tests/HistoryTests/RenameExecutorTests.swift`
     (journal written after each move); phase 2 temp → final (same); any failure: move back every
     completed step in reverse (phase 2 then phase 1), state `.rolledBack`, failures listed; success
     `.done`.
-- [ ] **Step 1: Failing tests** (temp dir): plain batch of 3; swap a↔b; cycle a→b→c→a; case-only
+- [x] **Step 1: Failing tests** (temp dir): plain batch of 3; swap a↔b; cycle a→b→c→a; case-only
   `x.txt→X.txt`; NFC rename; `FailingMover(failAt: 4)` on a 3-item batch (fails in phase 2) →
   folder listing identical to before, journal `.rolledBack`; journal file on disk after success is
   `.done` with 3 entries; contents preserved (each file has unique bytes).
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add the journaled two-phase rename executor`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add the journaled two-phase rename executor`.
 
 ### Task 7: History store, undo and crash recovery
 
@@ -221,12 +221,12 @@ Test `Tests/HistoryTests/HistoryStoreTests.swift`, `Tests/HistoryTests/RecoveryT
     items without problems; same two-phase journaled path, journal kind `.undo` referencing the original id).
   - `public enum Recovery { public static func rollBack(_ journal: Journal, mover: any Mover) -> Journal; public static func finish(_ journal: Journal, mover: any Mover) -> Journal }`
     — uses `completedPhase1/2` to put each file at its original (rollBack) or final (finish) name.
-- [ ] **Step 1: Failing tests:** store lists newest first and skips a corrupt file; prune removes
+- [x] **Step 1: Failing tests:** store lists newest first and skips a corrupt file; prune removes
   only old ones; undo after a successful rename restores names; undo item with a taken original
   gets a problem and is skipped; simulate a crash: journal with phase 1 complete for 2 of 3 and
   the temp files on disk → `rollBack` restores all originals, `finish` gives all finals; state
   updated and written.
-- [ ] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add history, undo and crash recovery`.
+- [x] **Step 2–4:** fail, implement, pass. **Step 5:** commit `Add history, undo and crash recovery`.
 
 ### Task 8: Renamer UI
 
@@ -246,11 +246,11 @@ Test `Tests/RenamerTests/RenamerModelTests.swift`, `Tests/RenamerTests/HistoryMo
   `func rename(selectedOnly: Set<URL>?) async -> RenameOutcome`, after which the file list is
   reloaded (`FileItem.load` of each new path). `HistoryModel`: `journals`, `undo(_:)`,
   `unfinished`, `rollBack/finish`.
-- [ ] **Step 1: Failing tests:** RenamerModel with a temp folder: changing the pipeline updates
+- [x] **Step 1: Failing tests:** RenamerModel with a temp folder: changing the pipeline updates
   proposals within 1 s; rename renames on disk and the list shows new names; error rows are never
   renamed; HistoryModel lists the rename and undo restores names.
-- [ ] **Step 2–4:** fail, implement, pass.
-- [ ] **Step 5: UI:** Renamer section = `HSplitView`: left pipeline list (Add Step menu grouped
+- [x] **Step 2–4:** fail, implement, pass.
+- [x] **Step 5: UI:** Renamer section = `HSplitView`: left pipeline list (Add Step menu grouped
   Text / Case / Regex / Numbering / Template; per row: enable toggle, title, duplicate, delete,
   drag to reorder; selected step's editor below with live validation messages), right
   `PreviewTable` (Original, New name with `NameDiff` highlighting — removed struck through in
@@ -262,12 +262,12 @@ Test `Tests/RenamerTests/RenamerModelTests.swift`, `Tests/RenamerTests/HistoryMo
   journals (date, kind, count, state chip), detail of entries, Undo button showing the undo
   preview first. `RecoveryBanner` at the top of the window when `unfinished` is not empty:
   "A rename was interrupted. Roll back (recommended) / Finish / Show details".
-- [ ] **Step 6:** build, all tests, lint; run the app with the demo folder: add the spec's
+- [x] **Step 6:** build, all tests, lint; run the app with the demo folder: add the spec's
   example pipeline, check preview, rename, undo, swap two names, check History, light + dark.
-- [ ] **Step 7:** commit `Add the Renamer and History UI`.
+- [x] **Step 7:** commit `Add the Renamer and History UI`.
 
 ### Task 9: Docs and version
 
-- [ ] README (Configuration: Renamer settings; How to: build a pipeline, tokens table, regex
+- [x] README (Configuration: Renamer settings; How to: build a pipeline, tokens table, regex
   examples, undo, recovery; screenshots of the pipeline/preview and History), CHANGELOG
   Unreleased, CLAUDE.md layout. Standards check. Commit `Document the renamer`.

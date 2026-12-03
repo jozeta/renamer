@@ -52,4 +52,17 @@ final class RegexStepTests: XCTestCase {
     func testMessagesAreReadable() {
         XCTAssertTrue(RegexError.unknownGroup("y").message.contains("y"))
     }
+
+    /// The examples in the README must do what the README says.
+    func testReadmeExamples() throws {
+        let examples: [(String, String, String, String)] = [
+            (#"^(\d{4})(\d{2})(\d{2}) "#, "$1-$2-$3_", "20240621 Beach", "2024-06-21_Beach"),
+            (#"(?<show>.+)\.S(?<s>\d+)E(?<e>\d+).*"#, "${show} ${s}x${e}", "Show.S01E02.1080p", "Show 01x02"),
+            (#"\s*\(\d+\)$"#, "", "report (2)", "report"),
+            (#"^(.+), (.+)$"#, "$2 $1", "Smith, Anna", "Anna Smith"),
+        ]
+        for (pattern, replacement, before, after) in examples {
+            XCTAssertEqual(try RegexStep.replace(before, RegexOptions(pattern: pattern, replacement: replacement)), after, pattern)
+        }
+    }
 }

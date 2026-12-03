@@ -33,7 +33,9 @@ which is the easiest way to drive the app in a check.
 - `Sources/RenameEngine/`: rename steps, pipeline, tokens, validation, two-phase rename plan
 - `Sources/DuplicateEngine/`: hashing, similarity, scoring with evidence, grouping, selection rules
 - `Sources/History/`: operation journal, undo and Trash-restore planning
-- `Sources/Renamer/`: the SwiftUI app; `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
+- `Sources/Renamer/`: the SwiftUI app; `DesignSystem/LadaGlass.swift` is the copied Låda Glass file;
+  `Files/` (list and preview table), `Renamer/` (pipeline editor, step editor, confirmation),
+  `History/` (history, undo, recovery banner), `Settings/`
 - `Tests/<Target>Tests/`: XCTest per target
 
 Engines never import SwiftUI or AppKit; the app never touches the file system except through
@@ -60,6 +62,17 @@ FileCore.
   `WindowGroup` (WindowGroup opened a new window per Finder "open"); keyboard shortcuts go on menu
   commands, not toolbar buttons; SwiftPM doesn't extract strings into the String Catalog (fill it
   when a second language is added).
+- Gotchas learned in phase 2: `HSplitView` takes its content's ideal height, so wrap it in
+  `FillingSplitView` (MainWindow.swift), or an empty state shrinks it and a flexible pane pushes
+  the window's content off screen; never put `.fixedSize(horizontal: false, vertical: true)` on
+  text in the main window (narrow layout passes make it huge and inflate the whole window); journal
+  dates are stored with milliseconds so operations in the same second keep their order; all renames
+  and undos go through the one `RenameExecutor` that `HistoryModel` owns; the app renames exactly
+  the plan the user confirmed (`RenamerModel.rename(_ plan:)`), never a recomputed one.
+- Driving the app in a check: System Events' `entire contents` returns nothing for this window;
+  walk `UI elements` recursively, select list rows with `set selected of row n` (lists in tree
+  order: sidebar, steps, preview) and set text fields with `set value`. Temporary folders are
+  under `/private`, which is protected by default, so demo files go in a folder you allow.
 - UI text in English, all strings in the String Catalog; date tokens default to `en_US_POSIX`.
 
 ## Design

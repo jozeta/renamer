@@ -3,39 +3,47 @@
 A native macOS power renamer and duplicate finder for people who manage large file collections:
 photos, video, documents, archives and source code.
 
-**Version:** 0.1.0 · **Status:** early development. Phase 1 (adding and inspecting files) works;
-renaming and duplicate finding are being built (see the roadmap).
+**Version:** 0.1.0 · **Status:** early development. Adding files, the Renamer and History work;
+the duplicate finder is being built (see the roadmap).
 Started 2026-12-03.
 
-## What it will do
+## What it does
 
-- **Renamer:** build a pipeline of rename steps (replace, insert, remove, case, trim, diacritics,
-  regex with capture groups, numbering, dates and tokens like
+- **Renamer:** build a pipeline of rename steps (replace, insert, remove, case, trim, accents,
+  Unicode normalization, regex with capture groups, numbering, dates, EXIF and tokens like
   `{created:yyyy-MM-dd}_{parent}_{counter:000}_{name}`), see a live preview that highlights every
   change and every problem (collisions, invalid names, protected folders) before anything is
-  touched, then rename safely with rollback and undo.
-- **Duplicates:** scan folders and drives for identical files (SHA-256, with a size filter and a
-  hash cache) and for *likely related* files (similar names, metadata, visually similar images).
-  Every match gets a 0–100 score that explains itself; only identical content scores 100.
-  Remove duplicates by moving them to the Trash (default) with a full summary first.
-- **History:** every operation is logged; renames can be undone and trashed files restored.
+  touched, then rename safely: two-phase, journaled, rolled back on any failure, undoable.
+- **History:** every rename and undo is recorded with each file's old and new name. Undo shows
+  what would go back before anything moves. If renamer stops in the middle of a rename (a crash,
+  a power cut), it offers to roll back or finish the next time it starts.
+- **Duplicates** (in progress): scan folders and drives for identical files (SHA-256, with a size
+  filter and a hash cache) and for *likely related* files (similar names, metadata, visually
+  similar images). Every match gets a 0–100 score that explains itself; only identical content
+  scores 100. Remove duplicates by moving them to the Trash (default) with a full summary first.
 
 Native SwiftUI and AppKit, no third-party code, no network access.
 
 ## What's new
 
-### 0.1.0
+### 0.1.0 (in development)
 
-- Project created and the design agreed
-  ([design](docs/superpowers/specs/2026-12-03-renamer-design.md)). Older versions are listed in
-  [CHANGELOG.md](CHANGELOG.md).
+- The Renamer: 17 kinds of rename steps, tokens and templates, a live preview with highlighted
+  changes, collision and validity checks, and a confirmation listing every change.
+- Safe renaming: every item first gets a temporary name, then its new name, so swaps and cycles
+  work; any failure puts every item back. Every step is written to a journal on disk first.
+- History with undo, and recovery of an interrupted rename at the next start.
+- Adding files and folders by drop, ⌘O or Finder; file details; protected folders.
+
+The [design](docs/superpowers/specs/2026-12-03-renamer-design.md) describes the whole app. Older
+versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap
 
 | Phase | Contents | Status |
 |---|---|---|
 | 1. Foundation | App window, sidebar, status bar, Settings, About, folder scanning, file metadata (incl. EXIF), protected folders, app bundle script | done (unreleased) |
-| 2. Renamer | Rename steps, tokens, regex, numbering, live preview, safe execution with rollback, crash recovery, undo, History | planned |
+| 2. Renamer | Rename steps, tokens, regex, numbering, live preview, safe execution with rollback, crash recovery, undo, History | done (unreleased) |
 | 3. Duplicate finder | Exact hashing with cache, name/metadata/fuzzy matching, explained scores, grouping, comparison view | planned |
 | 4. File management | Selection rules, recommended keeper, live savings, Trash and restore, permanent delete | planned |
 | 5. Advanced | Perceptual image hashing, saved presets, CSV/JSON reports, performance on 100k+ files | planned |
@@ -44,8 +52,16 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/files-dark.png" alt="File list in dark mode" width="420"><br>The file list: extensions such as tar.gz kept whole, links and read-only files marked</td>
-    <td><img src="docs/screenshots/files-light.png" alt="File list in light mode" width="420"><br>The same list in light mode</td>
+    <td><img src="docs/screenshots/renamer-dark.png" alt="Renamer with a six-step pipeline and live preview, dark mode" width="420"><br>The Renamer: steps on the left, the live preview on the right with removed text struck through and added text highlighted</td>
+    <td><img src="docs/screenshots/renamer-light.png" alt="Renamer in light mode" width="420"><br>The same pipeline in light mode</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/rename-confirm.png" alt="Rename confirmation sheet" width="420"><br>Before anything moves: every change, and every row left out with its reason</td>
+    <td><img src="docs/screenshots/history.png" alt="History section" width="420"><br>History: every rename and undo, with each file's old and new name</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/recovery.png" alt="Banner offering to roll back an interrupted rename" width="420"><br>After a crash mid-rename: roll back (recommended) or finish</td>
+    <td><img src="docs/screenshots/settings-renamer.png" alt="Renamer settings" width="300"><br>Settings → Renamer: number digits, date format, numbering order, history</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/settings-scanning.png" alt="Scanning settings" width="420"><br>Settings → Scanning: what a folder scan includes</td>
@@ -89,7 +105,8 @@ For development, `swift run` opens the app straight from the build.
 
 ## Configuration
 
-Settings (⌘,) has these options; Reset to defaults is at the bottom of Scanning.
+Settings (⌘,) has these options; Reset to defaults (at the bottom of Scanning and of Renamer)
+puts them all back.
 
 **Scanning** (used when a folder is added)
 
@@ -101,6 +118,17 @@ Settings (⌘,) has these options; Reset to defaults is at the bottom of Scannin
 | Follow symbolic links | off | Off: links are listed as links. On: the folders and files they point to are scanned (each only once). |
 | Add folders as items | off | Lists the subfolders themselves too, so they can be renamed. |
 | Extension | Last part (tar.gz as one) | What counts as the extension: the last part (with `tar.gz`, `tar.bz2`, `tar.xz`, `tar.zst` kept whole), always only the last part, or everything after the first dot. |
+
+**Renamer**
+
+| Setting | Default | What it does |
+|---|---|---|
+| Number digits | 3 (001) | Digits for a new Number step and for `{counter}` without its own format. 1–10. |
+| Date format | `yyyy-MM-dd` | Format for `{created}`, `{modified}`, `{accessed}`, `{date}`, `{now}` and `{exif.date}` without their own. Unicode date patterns (`yyyy` year, `MM` month, `dd` day, `HH` hour, `mm` minute, `ss` second); `/` and `:` are not allowed in filenames. Only a usable format is saved. |
+| Number in order of | Name (2 before 10) | The numbering order of a new pipeline: name as Finder sorts it, exact name, created, modified, size, date taken (EXIF) or the order the files were added. Each pipeline can change it. |
+| Keep history for | 90 days | Finished operations older than this are removed when renamer starts. Unfinished ones are always kept. |
+
+The pipeline itself is remembered between launches.
 
 **Safety**
 
@@ -124,6 +152,76 @@ is protected (and by which entry), read-only, a link, or in iCloud but not downl
 
 **Remove rows.** Select rows and press Delete, or use the − button; Clear List empties the list.
 This only changes the list: files on disk are never touched.
+
+**Build new names.** Choose Add Step and pick a step; its settings appear below the list and the
+preview updates as you type. Steps run top to bottom, each on the result of the one before. Each
+step applies to the name (default), the extension, or the whole filename. Turn a step off with its
+checkbox, duplicate or delete it with the row's buttons, and drag rows to reorder them.
+
+| Group | Steps |
+|---|---|
+| Text | Replace Text, Insert Text (with tokens), Remove Text, Remove Characters (a range), Remove First / Last Characters, Trim Spaces, Collapse Repeated Spaces, Replace Spaces, Replace Characters, Remove Accents (å → a), Normalize Unicode (NFC / NFD) |
+| Case | lowercase, UPPERCASE, Title Case, Sentence case, tOGGLE cASE |
+| Regex | Regex Replace (`$1`, `${name}` in the replacement; first, last or all matches; ignore case, multiline), Regex Extract (keep the match or one group) |
+| Numbering | Number: start, step, digits, before or after the name, separator, start again in each folder |
+| Template | Replace the name with a template of tokens |
+
+Regex examples:
+
+| Pattern | Replace with | Before → after |
+|---|---|---|
+| `^(\d{4})(\d{2})(\d{2}) ` | `$1-$2-$3_` | `20240621 Beach` → `2024-06-21_Beach` |
+| `(?<show>.+)\.S(?<s>\d+)E(?<e>\d+).*` | `${show} ${s}x${e}` | `Show.S01E02.1080p` → `Show 01x02` |
+| `\s*\(\d+\)$` | (empty) | `report (2)` → `report` |
+| `^(.+), (.+)$` | `$2 $1` | `Smith, Anna` → `Anna Smith` |
+
+A regex step without a pattern does nothing yet; a pattern with a mistake shows the problem under
+the field and marks every row until it is fixed.
+
+**Tokens** (in Template and Insert Text). Dates take an optional format, e.g. `{created:yyyyMMdd}`.
+
+| Token | Value |
+|---|---|
+| `{name}` | the name so far (after the steps above) |
+| `{filename}`, `{ext}` | the original filename; its extension |
+| `{parent}` | the folder's name |
+| `{counter}`, `{counter:00000}` | position in the numbering order, padded to the number of zeros |
+| `{created}`, `{modified}`, `{accessed}` | file dates |
+| `{date}`, `{time}`, `{now}` | now (time is `HH-mm-ss`) |
+| `{year}` `{month}` `{day}` `{hour}` `{minute}` `{second}` | parts of the creation date |
+| `{exif.date}`, `{exif.camera}`, `{exif.model}` | date taken and camera, for images on this Mac |
+| `{{`, `}}` | a literal brace |
+
+A value that is missing (an image without EXIF) is left empty and the row gets a warning.
+
+**Read the preview.** Original shows removed text struck through in red; New Name shows added
+text in the accent colour. Show: All, Changed, or Problems (rows that can't be renamed or have a
+warning). The Status column says why a row can't be renamed; hover it for the full reason. A row
+can't be renamed when its new name is the same as another row's or as a file already in the
+folder (case and Unicode form count as equal on Mac volumes that ignore case), is empty, contains
+`/`, is longer than 255 bytes, is in a protected folder, or when a folder and something inside it
+are in the same batch. Warnings: names starting with a dot (hidden) or containing `:` (shown as `/`
+in Finder).
+
+**Rename.** Rename All… (⌘R) or Rename Selected… (⇧⌘R) shows every change and every row that is
+left out, with its reason. Rename moves every item to a temporary name first, then to its new
+name, so swapping names (a ↔ b) and cycles work. If any move fails, every item goes back to its old
+name and the reason is shown.
+
+**Undo.** Undo Last Rename… (⌥⌘Z) or Undo… in History shows what would go back first. Items that
+were moved or deleted since, or whose old name is now taken by another file, are left as they are.
+An operation is undone once; an undo can itself be undone.
+
+**History.** Lists every rename and undo, newest first, with its state (Done, Rolled back, Needs
+attention, Interrupted, Undone) and each file's old and new name. Stored as JSON in
+`~/Library/Application Support/renamer/history`.
+
+**After a crash.** If renamer stopped in the middle of a rename, a banner offers Roll Back
+(recommended: every item back to its old name) or Finish (every item gets its new name). Show
+Details lists where each item is now.
+
+**Keyboard shortcuts.** ⌘O add files · ⌘R rename all · ⇧⌘R rename selected · ⌥⌘Z undo last
+rename · ⌥⌘I inspector · Delete remove rows from the list · ⌘, settings.
 
 **When something can't be read.** The status bar shows "N could not be read"; click it for the
 paths and reasons (usually permissions or macOS privacy settings).
