@@ -114,11 +114,21 @@ public actor RemovalExecutor {
                 try writer.recordRemoval(journal.id, index: index, trashed: trashed)
             } catch {
                 // Without a record, a crash would lose where the next files went: stop here.
-                journal.failures += Self.notAttempted(Array(paths[(index + 1)...]))
+                journal.failures += Self.historyFailed(after: path, kind: kind, rest: Array(paths[(index + 1)...]))
                 break
             }
         }
         return finish(journal, done: done, freed: freed)
+    }
+
+    /// The history failed right after `path` was removed: that file is reported (it went, but History
+    /// may not know where), then every file after it, which wasn't tried.
+    static func historyFailed(after path: String, kind: Journal.Kind, rest: [String]) -> [JournalFailure] {
+        let name = (path as NSString).lastPathComponent
+        let message = kind == .permanentDelete
+            ? "“\(name)” was deleted, but the history could not be updated."
+            : "“\(name)” is in the Trash, but the history could not be updated, so it may not be restorable from History."
+        return [JournalFailure(path: path, message: message)] + notAttempted(rest)
     }
 
     /// One failure per file that wasn't tried because the history could not be updated.

@@ -179,7 +179,7 @@ keeps them).
 | Likely related | on | Also groups files with similar names and details (see Scores below). |
 | Similar images | on, pHash | Also groups images that show the same picture (resized, recompressed, turned), by perceptual hash. pHash is the most reliable; dHash and aHash find more look-alikes, and more that aren't. Images in the cloud that aren't downloaded are left out. |
 | Bits that may differ | 8 | 0–20 of the 64 bits of an image hash. More finds more look-alikes, and more that aren't. |
-| Show from score | 50 | Likely-related groups scoring less are hidden; the results screen can change it too. Identical groups always show. |
+| Show from score | 50 | Likely-related and visually similar groups scoring less are hidden; the results screen can change it too. Identical groups always show. |
 | Smallest file | Any size | Files smaller than this are left out (1 KB, 100 KB, 1 MB, 10 MB, 100 MB). |
 | Empty files | on | Lists zero-byte files as their own group. |
 | Files read at once | 4 | 1–16. More is faster on SSDs; 1–2 suits hard drives and network volumes. |

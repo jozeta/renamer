@@ -40,11 +40,11 @@ public final class HistoryStore: Sendable {
         all().filter { $0.state == .running }
     }
 
-    /// Deletes finished journals older than `days`. Unfinished ones, and failed ones (they say where
-    /// stuck items are), are kept whatever their age.
+    /// Deletes finished journals older than `days`. Unfinished ones, and failed renames (they say where
+    /// stuck items are), are kept whatever their age; a failed removal or restore left nothing stuck.
     public func prune(olderThan days: Int, now: Date = Date()) {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
-        for journal in all() where journal.state != .running && journal.state != .failed && journal.created < cutoff {
+        for journal in all() where journal.state != .running && !journal.needsAttention && journal.created < cutoff {
             try? FileManager.default.removeItem(at: JournalReader.journalURL(id: journal.id, in: directory))
             try? FileManager.default.removeItem(at: JournalReader.progressURL(id: journal.id, in: directory))
         }

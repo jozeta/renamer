@@ -111,6 +111,10 @@ public struct Journal: Codable, Sendable, Equatable, Identifiable {
         case failed
     }
 
+    /// A rename that failed may have left items at temporary names; a removal or restore that failed
+    /// changed nothing that needs fixing.
+    public var needsAttention: Bool { state == .failed && !kind.isRemoval }
+
     public let id: UUID
     public let created: Date
     public var kind: Kind

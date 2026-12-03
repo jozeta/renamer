@@ -128,4 +128,25 @@ final class RecoveryTests: XCTestCase {
         store.prune(olderThan: 90)
         XCTAssertEqual(store.all().map(\.id), [stuck.id])
     }
+
+    func testOnlyFailedRenamesNeedAttention() {
+        var rename = Journal(kind: .rename, entries: [])
+        var trash = Journal(kind: .trash, removals: [])
+        rename.state = .failed
+        trash.state = .failed
+        XCTAssertTrue(rename.needsAttention)
+        XCTAssertFalse(trash.needsAttention)
+        rename.state = .done
+        XCTAssertFalse(rename.needsAttention)
+    }
+
+    /// A trash that removed nothing left nothing stuck, so it ages out like a finished one.
+    func testPruneRemovesOldFailedRemovals() throws {
+        var nothingRemoved = Journal(created: Date(timeIntervalSinceNow: -400 * 86_400), kind: .trash, removals: [])
+        nothingRemoved.state = .failed
+        try JournalWriter(directory: historyDir).write(nothingRemoved)
+        let store = HistoryStore(directory: historyDir)
+        store.prune(olderThan: 90)
+        XCTAssertEqual(store.all().map(\.id), [])
+    }
 }

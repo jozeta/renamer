@@ -111,7 +111,9 @@ struct DuplicatesView: View {
                 let options = settings.duplicateOptions
                 LabeledContent("Content", value: options.findExact ? options.algorithm.title : "Not compared")
                 LabeledContent("Similar images", value: options.findSimilarImages
-                    ? "\(options.imageAlgorithm.title), up to \(options.scoring.imageDistance) of 64 bits apart" : "Not compared")
+                    ? "\(options.imageAlgorithm.title), up to \(options.scoring.imageDistance) of 64 bits apart, "
+                        + "from score \(model.minimumScore)"
+                    : "Not compared")
                 LabeledContent("Likely related",
                                value: options.findSimilarNames ? "Shown from score \(model.minimumScore)" : "Not compared")
                 LabeledContent("Smallest file", value: DuplicateGroup.bytes(options.minimumSize))
@@ -231,7 +233,7 @@ struct DuplicatesView: View {
             Stepper("From score \(model.minimumScore)", value: $model.minimumScore, in: 50...99)
                 .monospacedDigit()
                 .fixedSize()
-                .help("Likely-related groups scoring lower are hidden. Identical groups always show.")
+                .help("Likely-related and visually similar groups scoring lower are hidden. Identical groups always show.")
             Spacer(minLength: 8)
             Text(summary(result)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
             let hasNotes = !result.issues.isEmpty || !result.warnings.isEmpty || result.skippedPlaceholders > 0

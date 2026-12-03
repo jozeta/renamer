@@ -190,6 +190,17 @@ final class RemovalTests: XCTestCase {
         XCTAssertTrue(failures.allSatisfy { $0.message.contains("left as it is") })
     }
 
+    /// The file that went just before the history failed is reported too, with where it went.
+    func testTheFileRemovedWhenTheHistoryFailedIsReported() {
+        let trashed = RemovalExecutor.historyFailed(after: "/x/b.txt", kind: .trash, rest: ["/x/c.txt"])
+        XCTAssertEqual(names(trashed), ["b.txt", "c.txt"])
+        XCTAssertTrue(trashed[0].message.contains("in the Trash"))
+        XCTAssertTrue(trashed[1].message.contains("left as it is"))
+        let deleted = RemovalExecutor.historyFailed(after: "/x/b.txt", kind: .permanentDelete, rest: [])
+        XCTAssertEqual(names(deleted), ["b.txt"])
+        XCTAssertTrue(deleted[0].message.contains("deleted"))
+    }
+
     func testARestoreThatPutNothingBackIsRecordedAsFailed() async throws {
         let items = try make(["a.txt"])
         let trashed = await executor.trash(items)

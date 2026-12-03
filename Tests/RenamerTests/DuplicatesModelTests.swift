@@ -91,6 +91,24 @@ final class DuplicatesModelTests: XCTestCase {
         XCTAssertEqual(model.visibleGroups.map(\.kind), [.identical], "identical groups always show")
     }
 
+    /// In a group that isn't identical, new rules choose nothing new, but the file they now keep is
+    /// never left chosen.
+    func testChangingTheRulesUnchoosesTheNewKeeperInRelatedGroups() async throws {
+        try write("holiday photo.jpg", "small")
+        try write("holiday photo (1).jpg", "a good deal larger")
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        let related = try XCTUnwrap(model.visibleGroups.first { $0.kind == .likelyRelated })
+        model.rules = [.keepLargest]
+        XCTAssertTrue(model.selected.isEmpty, "related groups are never chosen automatically")
+        model.applyRules(to: related)
+        XCTAssertEqual(model.selected.map(\.lastPathComponent), ["holiday photo.jpg"])
+        model.rules = [.keepSmallest]
+        XCTAssertFalse(model.isSelected(model.keeper(of: related)))
+        XCTAssertTrue(model.selected.isEmpty)
+    }
+
     /// A gradient with a disc, as a PNG of the given size: two sizes look alike.
     private func picture(_ name: String, width: Int, height: Int) throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,

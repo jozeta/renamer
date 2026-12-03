@@ -54,7 +54,7 @@ public struct VisualMatcher: Sendable {
         }
         let images = items.filter { item in
             !item.isDirectory && !item.isCloudPlaceholder && item.size > 0 && !copies.contains(item.url)
-                && (item.contentType?.conforms(to: .image) ?? false)
+                && (item.contentType.map { $0.conforms(to: .image) && ImagePixels.canRead($0) } ?? false)
         }
         let (hashes, issues) = try await hash(images, progress: progress)
 

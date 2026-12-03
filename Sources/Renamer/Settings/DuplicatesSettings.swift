@@ -51,7 +51,8 @@ struct DuplicatesSettings: View {
                         .disabled(!settings.duplicateOptions.findSimilarImages)
                 }
                 LGSettingsRow("Show from score",
-                              description: "Likely-related groups scoring less are hidden. 90–99 very high, 75–89 high, 50–74 possible.") {
+                              description: "Likely-related and visually similar groups scoring less are hidden. "
+                                + "90–99 very high, 75–89 high, 50–74 possible.") {
                     Stepper("\(settings.duplicateOptions.scoring.minimumScore)", value: options.scoring.minimumScore, in: 1...99)
                         .monospacedDigit()
                 }

@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import ImageIO
+import UniformTypeIdentifiers
 
 public enum ImagePixelsError: Error, Equatable, Sendable {
     /// The file can't be opened (gone, or no permission).
@@ -11,6 +12,15 @@ public enum ImagePixelsError: Error, Equatable, Sendable {
 
 /// Small grayscale versions of images, for comparing what they show.
 public enum ImagePixels {
+    /// The image types ImageIO can decode on this Mac (SVG, for one, is an image type it can't).
+    private static let decodable: [UTType] = ((CGImageSourceCopyTypeIdentifiers() as? [String]) ?? []).compactMap(UTType.init)
+    private static let decodableIDs = Set(decodable.map(\.identifier))
+
+    /// Whether files of this type can be read as pixels at all; others aren't images to compare.
+    public static func canRead(_ type: UTType) -> Bool {
+        decodableIDs.contains(type.identifier) || decodable.contains { type.conforms(to: $0) }
+    }
+
     /// The image as `side`×`side` brightness values from 0 (black) to 1 (white), row by row from the
     /// top. The image is shown the way the file asks (EXIF orientation applied). ImageIO makes a
     /// thumbnail of at most 256 pixels first, so a large photo is never decoded in full.

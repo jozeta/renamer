@@ -188,8 +188,12 @@ final class DuplicatesModel {
         get { settings.selectionRules }
         set {
             settings.selectionRules = newValue.isEmpty ? AppSettings.defaultSelectionRules : newValue
-            // Choose again, so the file now marked "keep" is never left chosen for removal.
+            // Choose again, so the file now marked "keep" is never left chosen for removal. Other
+            // groups get nothing new chosen; only the file they now keep is taken off.
             applyRules(to: nil)
+            for group in result?.groups ?? [] where group.kind != .identical {
+                selected.remove(keeper(of: group))
+            }
         }
     }
 

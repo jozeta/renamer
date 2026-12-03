@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import FileCore
 import RenameEngine
 
 /// Saved pipelines: apply one, save the current steps, import, and manage (rename, export, delete).
@@ -67,11 +68,13 @@ struct PresetsMenu: View {
         panel.allowsMultipleSelection = false
         panel.message = "Choose a renamer preset file."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let preset = try model.importPreset(from: url)
-            toasts.show("Imported “\(preset.name)”", type: .ok, description: "Apply it from the Presets menu.")
-        } catch {
-            toasts.show("The preset couldn’t be imported", type: .bad, description: error.message, duration: 8)
+        Task {
+            do throws(PresetImportError) {
+                let preset = try await model.importPreset(from: url)
+                toasts.show("Imported “\(preset.name)”", type: .ok, description: "Apply it from the Presets menu.")
+            } catch {
+                toasts.show("The preset couldn’t be imported", type: .bad, description: error.message, duration: 8)
+            }
         }
     }
 }
@@ -93,16 +96,21 @@ private struct SavePresetSheet: View {
             TextField("Name", text: $name, prompt: Text("Photos by date"))
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(save)
-            Text(replaces.map { "Replaces the preset “\($0.name)”." }
-                 ?? "\(model.pipeline.steps.count == 1 ? "1 step" : "\(model.pipeline.steps.count) steps") and the numbering order.")
-                .foregroundStyle(.secondary)
+            if let problem = model.presetProblem {
+                Text("These steps can't be saved yet. \(problem)")
+                    .foregroundStyle(.red)
+            } else {
+                Text(replaces.map { "Replaces the preset “\($0.name)”." }
+                     ?? "\(model.pipeline.steps.count == 1 ? "1 step" : "\(model.pipeline.steps.count) steps") and the numbering order.")
+                    .foregroundStyle(.secondary)
+            }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(replaces == nil ? "Save" : "Replace", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!(1...PresetCodec.maximumName).contains(trimmed.count))
+                    .disabled(!(1...PresetCodec.maximumName).contains(trimmed.count) || model.presetProblem != nil)
             }
         }
         .padding(20)
@@ -158,11 +166,13 @@ private struct ManagePresetsSheet: View {
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = preset.name.replacingOccurrences(of: "/", with: "-") + ".json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try model.exportPreset(preset, to: url)
-            toasts.show("Exported “\(preset.name)”", type: .ok)
-        } catch {
-            toasts.show("The preset couldn’t be exported", type: .bad, description: error.message, duration: 8)
+        Task {
+            do throws(UserFileError) {
+                try await model.exportPreset(preset, to: url)
+                toasts.show("Exported “\(preset.name)”", type: .ok)
+            } catch {
+                toasts.show("The preset couldn’t be exported", type: .bad, description: error.message, duration: 8)
+            }
         }
     }
 }

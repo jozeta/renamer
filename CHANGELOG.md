@@ -8,10 +8,12 @@ All notable changes to renamer are listed here, newest first.
   recompressed, turned) by perceptual hash (pHash, dHash or aHash), as their own group kind with a
   Visually Similar filter. Scores go up to 99 and name the bits that differ and any difference in
   resolution. Settings → Duplicates: Similar images, Bits that may differ (8), Look-alike images
-  (92). Image hashes are cached; images in the cloud that aren't downloaded are left out.
+  (92). Image hashes are cached; images in the cloud that aren't downloaded are left out, and so
+  are image types that can't be decoded (such as SVG).
 - Presets: save the steps under a name, apply them (renamer asks first when the current steps
   aren't saved), rename, delete, import and export them. Imported files are checked before use:
-  size, format and version, text lengths, number ranges and regular expressions.
+  size, format and version, text lengths, number ranges and regular expressions; steps that would
+  fail those checks (an unfinished regular expression) can't be saved until they're fixed.
 - Export Report saves the duplicate groups shown as CSV (UTF-8, spreadsheet-safe: cells that would
   run as formulas are made text) or JSON, with scores, explanations, the file kept and the files
   chosen.

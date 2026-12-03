@@ -111,11 +111,13 @@ public enum Validator {
         }
     }
 
-    /// The item and its new name are in the same folder, so it is resolved once for both. (A new
-    /// name with "/" in it never gets here: `invalidNameReason` refuses it first.)
+    /// The item and its new name are in the same folder, so it is resolved once for both. An invalid
+    /// new name (with "/", or "..") is never resolved against the rules; `problem(for:)` refuses it.
     private static func protectionProblem(_ proposal: RenameProposal, resolvedFolder: String, protected: ProtectedPaths) -> PathRule? {
+        let newNameRule = FileOperations.invalidNameReason(proposal.newName) == nil
+            ? protected.protection(forName: proposal.newName, inResolvedFolder: resolvedFolder) : nil
         let rules = [protected.protection(forName: proposal.item.url.lastPathComponent, inResolvedFolder: resolvedFolder),
-                     protected.protection(forName: proposal.newName, inResolvedFolder: resolvedFolder)].compactMap { $0 }
+                     newNameRule].compactMap { $0 }
         if let denied = rules.first(where: { $0.kind == .deny }) { return denied }
         return proposal.item.isDirectory ? protected.protectedDescendant(of: proposal.item.url) : nil
     }

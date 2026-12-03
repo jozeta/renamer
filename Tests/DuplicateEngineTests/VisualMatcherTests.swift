@@ -82,6 +82,14 @@ final class VisualMatcherTests: XCTestCase {
         XCTAssertTrue(result.issues.contains { $0.url.lastPathComponent == "broken.png" })
     }
 
+    /// SVG is an image type, but ImageIO can't decode it: such files are left out, not called damaged.
+    func testImagesOfATypeThatCantBeDecodedAreLeftOutQuietly() async throws {
+        try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>"#.utf8).write(to: url("icon.svg"))
+        let result = try await scan(try fixture() + [FileItem.load(url("icon.svg"))])
+        XCTAssertFalse(result.issues.contains { $0.url.lastPathComponent == "icon.svg" })
+        XCTAssertTrue(result.issues.contains { $0.url.lastPathComponent == "broken.png" })
+    }
+
     func testCloudPlaceholdersAreNeverRead() async throws {
         let items = try fixture()
         let placeholder = FileItem(url: url("cloud.png"), name: "cloud.png", parentName: "x", isDirectory: false, isPackage: false,

@@ -13,12 +13,18 @@ extension RenamerModel {
     /// The current steps are one of the saved presets (so applying another loses nothing).
     var isSavedAsPreset: Bool { presets.contains { $0.pipeline.hasSameSteps(as: pipeline) } }
 
+    /// Why the current steps can't be saved as a preset: they would fail the checks a stored or
+    /// imported preset goes through (an invalid regular expression, a text that is too long), or nil.
+    var presetProblem: String? {
+        PresetCodec.problem(in: RenamePreset(name: "Preset", pipeline: pipeline))?.message
+    }
+
     /// Saves the current steps. A preset with the same name (in any case) is replaced. Nil when
-    /// the name is empty or too long.
+    /// the name is empty or too long, or the steps have a `presetProblem`.
     @discardableResult
     func savePreset(named name: String) -> RenamePreset? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...PresetCodec.maximumName).contains(trimmed.count) else { return nil }
+        guard (1...PresetCodec.maximumName).contains(trimmed.count), presetProblem == nil else { return nil }
         var all = settings.presets
         if let index = all.firstIndex(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
             all[index].name = trimmed
@@ -49,28 +55,38 @@ extension RenamerModel {
         settings.presets.removeAll { $0.id == id }
     }
 
-    func exportPreset(_ preset: RenamePreset, to url: URL) throws(UserFileError) {
-        try UserFiles.write(PresetCodec.encode(preset), to: url, protected: settings.protectedPaths)
+    /// Writes the preset file off the main actor (the folder may be on a slow volume).
+    func exportPreset(_ preset: RenamePreset, to url: URL) async throws(UserFileError) {
+        let protected = settings.protectedPaths
+        try await Task.detached(priority: .userInitiated) { () -> Result<Void, UserFileError> in
+            Result { () throws(UserFileError) in try UserFiles.write(PresetCodec.encode(preset), to: url, protected: protected) }
+        }.value.get()
     }
 
-    /// Reads, checks and adds a preset file. Its name gets a number when it is taken already.
+    /// Reads and checks a preset file off the main actor, then adds it. Its name gets a number when it
+    /// is taken already.
     @discardableResult
-    func importPreset(from url: URL) throws(PresetImportError) -> RenamePreset {
+    func importPreset(from url: URL) async throws(PresetImportError) -> RenamePreset {
+        var preset = try await Task.detached(priority: .userInitiated) { () -> Result<RenamePreset, PresetImportError> in
+            Self.readPreset(url)
+        }.value.get()
+        preset.name = freeName(for: preset.name)
+        settings.presets.append(preset)
+        return preset
+    }
+
+    private nonisolated static func readPreset(_ url: URL) -> Result<RenamePreset, PresetImportError> {
         let data: Data
         do {
             data = try UserFiles.read(url, maximumSize: PresetCodec.maximumSize)
         } catch {
-            throw PresetImportError(message: error == .tooLarge ? PresetError.tooLarge.message : error.message)
+            return .failure(PresetImportError(message: error == .tooLarge ? PresetError.tooLarge.message : error.message))
         }
-        var preset: RenamePreset
         do {
-            preset = try PresetCodec.decode(data)
+            return .success(try PresetCodec.decode(data))
         } catch {
-            throw PresetImportError(message: error.message)
+            return .failure(PresetImportError(message: error.message))
         }
-        preset.name = freeName(for: preset.name)
-        settings.presets.append(preset)
-        return preset
     }
 
     /// "Tidy", or "Tidy 2", "Tidy 3" … when that name is taken.

@@ -36,6 +36,17 @@ final class PresetsModelTests: XCTestCase {
         XCTAssertEqual(AppSettings(defaults: defaults).presets.map(\.name), ["Tidy"])
     }
 
+    /// Steps that wouldn't load again (they fail the import checks) are refused with the reason,
+    /// instead of being saved and silently dropped at the next launch.
+    func testStepsThatWouldNotLoadAgainAreNotSaved() {
+        renamer.pipeline.steps = [RenameStep(kind: .trim), RenameStep(kind: .regex(RegexOptions(pattern: "(unclosed")))]
+        XCTAssertEqual(renamer.presetProblem?.hasPrefix("Step 2:"), true)
+        XCTAssertNil(renamer.savePreset(named: "Broken"))
+        XCTAssertEqual(AppSettings(defaults: defaults).presets, [])
+        renamer.pipeline.steps = tidy
+        XCTAssertNil(renamer.presetProblem)
+    }
+
     func testSavingUnderAnExistingNameReplacesThatPreset() throws {
         renamer.pipeline.steps = tidy
         renamer.savePreset(named: "Tidy")
@@ -67,21 +78,24 @@ final class PresetsModelTests: XCTestCase {
         XCTAssertTrue(AppSettings(defaults: defaults).presets.isEmpty)
     }
 
-    func testImportAddsThePresetUnderAFreeName() throws {
+    func testImportAddsThePresetUnderAFreeName() async throws {
         renamer.pipeline.steps = tidy
         let preset = try XCTUnwrap(renamer.savePreset(named: "Tidy"))
         let url = base.appendingPathComponent("tidy.json")
-        try renamer.exportPreset(preset, to: url)
-        let imported = try renamer.importPreset(from: url)
+        try await renamer.exportPreset(preset, to: url)
+        let imported = try await renamer.importPreset(from: url)
         XCTAssertEqual(imported.name, "Tidy 2")
         XCTAssertEqual(renamer.presets.map(\.name), ["Tidy", "Tidy 2"])
     }
 
-    func testABadImportChangesNothingAndSaysWhy() throws {
+    func testABadImportChangesNothingAndSaysWhy() async throws {
         let url = base.appendingPathComponent("bad.json")
         try Data("{\"format\":\"renamer-preset\",\"version\":9}".utf8).write(to: url)
-        XCTAssertThrowsError(try renamer.importPreset(from: url)) { error in
-            XCTAssertEqual((error as? PresetImportError)?.message, PresetError.newerVersion.message)
+        do {
+            try await renamer.importPreset(from: url)
+            XCTFail("a preset from a newer version is refused")
+        } catch {
+            XCTAssertEqual(error.message, PresetError.newerVersion.message)
         }
         XCTAssertTrue(renamer.presets.isEmpty)
     }

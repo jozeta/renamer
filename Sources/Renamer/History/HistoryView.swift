@@ -86,7 +86,7 @@ extension Journal {
         switch state {
         case .done: ("Done", .ok)
         case .rolledBack: ("Rolled back", .warn)
-        case .failed: ("Needs attention", .bad)
+        case .failed: needsAttention ? ("Needs attention", .bad) : ("Failed", .warn)
         case .running: ("Interrupted", .bad)
         }
     }
