@@ -317,7 +317,9 @@ private struct ExportReportMenu: View {
                 Button(format.title) { export(format) }
             }
         } label: {
+            // With the title shown: as an icon alone, VoiceOver reads it as "Share" whatever its label says.
             Label("Export Report", systemImage: "square.and.arrow.up")
+                .labelStyle(.titleAndIcon)
         }
         .help("Save the groups shown, with scores, explanations and what is chosen, as a file")
     }
