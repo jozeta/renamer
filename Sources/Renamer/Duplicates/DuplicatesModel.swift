@@ -90,7 +90,8 @@ final class DuplicatesModel {
     }
 
     var canStart: Bool {
-        guard !isScanning else { return false }
+        // Not during a removal either: a new scan would list files on their way to the Trash.
+        guard !isScanning, !isRemoving else { return false }
         return source == .folders ? !folders.isEmpty : !files.items.isEmpty
     }
 
@@ -173,7 +174,7 @@ final class DuplicatesModel {
 
     /// Back to the setup, keeping the folders.
     func clearResult() {
-        guard !isScanning else { return }
+        guard !isScanning, !isRemoving else { return }
         phase = .idle
         selectedGroupID = nil
         selected = []
@@ -183,7 +184,11 @@ final class DuplicatesModel {
 
     var rules: [SelectionRule] {
         get { settings.selectionRules }
-        set { settings.selectionRules = newValue.isEmpty ? AppSettings.defaultSelectionRules : newValue }
+        set {
+            settings.selectionRules = newValue.isEmpty ? AppSettings.defaultSelectionRules : newValue
+            // Choose again, so the file now marked "keep" is never left chosen for removal.
+            applyRules(to: nil)
+        }
     }
 
     /// The file the rules would keep.
@@ -246,13 +251,15 @@ final class DuplicatesModel {
     func remove(_ plan: RemovalPlan, permanently: Bool) async -> RemovalOutcome {
         isRemoving = true
         defer { isRemoving = false }
+        let started = generation
         let outcome = await history.remove(plan.items, permanently: permanently, protected: settings.protectedPaths)
         let removals = outcome.journal.removals ?? []
         let gone = Set(plan.items.indices.filter { index in
             index < removals.count && (removals[index].trashed != nil || removals[index].removed)
         }.map { plan.items[$0].url })
         selected.subtract(gone)
-        if let result { phase = .finished(result.removing(gone)) }
+        // Only the result the removal was planned from (Cancel or a new scan replaces it).
+        if let result, generation == started { phase = .finished(result.removing(gone)) }
         files.replace(Dictionary(gone.map { ($0.path, FileItem?.none) }) { first, _ in first })
         return outcome
     }

@@ -80,16 +80,25 @@ public struct DuplicateGroup: Identifiable, Sendable {
         self.hash = hash
     }
 
-    /// The group without these files, under the same id; nil when fewer than two files are left.
-    /// A heuristic group's score becomes its weakest remaining pair.
-    public func removing(_ urls: Set<URL>) -> DuplicateGroup? {
+    /// What is left of the group without these files: nothing when fewer than two files remain.
+    /// A heuristic group is a chain of pairs, so it can fall apart into several groups; each is
+    /// scored and explained by its own remaining pairs, and the largest keeps this group's id.
+    public func removing(_ urls: Set<URL>) -> [DuplicateGroup] {
         let kept = files.filter { !urls.contains($0.url) }
-        guard kept.count >= 2 else { return nil }
-        guard kept.count < files.count else { return self }
+        guard kept.count < files.count else { return [self] }
+        guard kept.count >= 2 else { return [] }
+        guard kind == .likelyRelated || kind == .visuallySimilar, !pairs.isEmpty else {
+            return [DuplicateGroup(id: id, kind: kind, files: kept, score: score, evidence: evidence, pairs: pairs, hash: hash)]
+        }
         let keptPairs = pairs.filter { !urls.contains($0.first) && !urls.contains($0.second) }
-        let weakest = keptPairs.min { $0.score < $1.score }
-        return DuplicateGroup(id: id, kind: kind, files: kept, score: weakest?.score ?? score,
-                              evidence: weakest?.evidence ?? evidence, pairs: keptPairs, hash: hash)
+        let byURL = Dictionary(kept.map { ($0.url, $0) }) { first, _ in first }
+        let parts = Grouping.groups(keptPairs, kind: kind, items: byURL)
+        guard let largest = parts.indices.max(by: { parts[$0].files.count < parts[$1].files.count }) else { return [] }
+        return parts.enumerated().map { index, part in
+            guard index == largest else { return part }
+            return DuplicateGroup(id: id, kind: kind, files: part.files, score: part.score, evidence: part.evidence,
+                                  pairs: part.pairs, hash: hash)
+        }
     }
 
     public var totalSize: Int64 { files.reduce(0) { $0 + $1.size } }

@@ -40,9 +40,8 @@ struct HistoryView: View {
 
     /// What reversed this operation, if anything: "Undone" for renames, "Restored" for the Trash.
     private func undoneLabel(_ journal: Journal) -> String? {
-        guard history.isUndone(journal) else { return nil }
-        guard journal.kind == .trash else { return "Undone" }
-        return history.canRestore(journal) ? "Partly restored" : "Restored"
+        if journal.kind == .trash { return journal.restoreLabel }
+        return history.isUndone(journal) ? "Undone" : nil
     }
 
     @ViewBuilder private var detail: some View {
@@ -51,7 +50,8 @@ struct HistoryView: View {
                           restore: { requestRestore(journal) })
         } else if let journal = selected {
             JournalDetail(journal: journal, canUndo: history.canUndo(journal), undone: history.isUndone(journal),
-                          busy: history.isWorking, undo: { requestUndo(journal) })
+                          interrupted: history.isInterrupted(journal), busy: history.isWorking,
+                          undo: { requestUndo(journal) })
         } else {
             LGStateView(.empty, title: "Select an operation", message: "Its files and what happened to them are shown here.")
         }
@@ -63,14 +63,23 @@ extension Journal {
         switch kind {
         case .rename: entries.count == 1 ? "Renamed 1 item" : "Renamed \(entries.count) items"
         case .undo: entries.count == 1 ? "Undo: moved 1 item back" : "Undo: moved \(entries.count) items back"
-        case .trash: Self.count(removals?.count ?? 0, "Moved 1 file to the Trash", "Moved %d files to the Trash")
-        case .permanentDelete: Self.count(removals?.count ?? 0, "Deleted 1 file permanently", "Deleted %d files permanently")
-        case .restore: Self.count(removals?.count ?? 0, "Restored 1 file from the Trash", "Restored %d files from the Trash")
+        case .trash: removalTitle("Moved %@ to the Trash")
+        case .permanentDelete: removalTitle("Deleted %@ permanently")
+        case .restore: removalTitle("Restored %@ from the Trash")
         }
     }
 
-    private static func count(_ number: Int, _ one: String, _ many: String) -> String {
-        number == 1 ? one : many.replacingOccurrences(of: "%d", with: "\(number)")
+    /// "Moved 3 files …", or "Moved 2 of 3 files …" when some of the planned files weren't handled.
+    private func removalTitle(_ format: String) -> String {
+        let planned = removals?.count ?? 0, done = completedRemovals
+        let files = planned == 1 ? "1 file" : "\(planned) files"
+        return format.replacingOccurrences(of: "%@", with: done == planned ? files : "\(done) of \(files)")
+    }
+
+    /// For a trash operation: whether its files came back ("Restored", "Partly restored"), or nil.
+    var restoreLabel: String? {
+        guard kind == .trash, restoredCount > 0 else { return nil }
+        return restoredCount < completedRemovals ? "Partly restored" : "Restored"
     }
 
     var stateChip: (String, LGChip.Status) {
@@ -107,6 +116,7 @@ private struct JournalDetail: View {
     let journal: Journal
     let canUndo: Bool
     let undone: Bool
+    let interrupted: Bool
     let busy: Bool
     let undo: () -> Void
 
@@ -125,7 +135,9 @@ private struct JournalDetail: View {
         }
     }
 
-    private var undoHelp: String { UndoHelp.text(state: journal.state, undone: undone, canUndo: canUndo) }
+    private var undoHelp: String {
+        UndoHelp.text(state: journal.state, undone: undone, canUndo: canUndo, interrupted: interrupted)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -218,7 +230,7 @@ private struct RemovalDetail: View {
                     Button("Restore…", action: restore)
                         .disabled(!canRestore || busy)
                         .help(canRestore ? "Shows what would go back before anything moves."
-                              : "Every file of this operation is back, or no longer in the Trash.")
+                              : "Every file of this operation is back, or never reached the Trash.")
                 case .permanentDelete:
                     Label("Deleted permanently. This can't be undone.", systemImage: "exclamationmark.octagon")
                         .foregroundStyle(.secondary)
@@ -249,9 +261,12 @@ private struct RemovalDetail: View {
 
 /// The Undo button's help text for an operation.
 enum UndoHelp {
-    static func text(state: Journal.State, undone: Bool, canUndo: Bool) -> String {
+    /// `interrupted`: running, but started before this launch, so it will never finish by itself.
+    static func text(state: Journal.State, undone: Bool, canUndo: Bool, interrupted: Bool = false) -> String {
         if undone { return "This operation has already been undone." }
         switch state {
+        case .running where interrupted:
+            return "This operation stopped part way. Roll it back or finish it with the banner at the top of the window."
         case .running: return "This operation is still running. Undo is possible once it has finished."
         case .rolledBack: return "This operation stopped and every item was put back, so there is nothing to undo."
         case .done, .failed: break

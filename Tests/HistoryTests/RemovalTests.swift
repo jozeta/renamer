@@ -162,4 +162,58 @@ final class RemovalTests: XCTestCase {
         let outcome = await RenameExecutor(writer: writer).execute([RenameProposal(item: item, newName: "b.txt", status: .ok)])
         XCTAssertNil(try JournalReader.load(id: outcome.journal.id, from: historyDir).removals)
     }
+
+    // MARK: Review fixes
+
+    func testATrashOfWhichNothingWentIsRecordedAsFailed() async throws {
+        let items = try make(["a.txt", "b.txt"])
+        for item in items { try FileManager.default.removeItem(at: item.url) }
+        let outcome = await executor.trash(items)
+        XCTAssertEqual(outcome.done, 0)
+        XCTAssertEqual(outcome.journal.state, .failed)
+        XCTAssertEqual(try JournalReader.load(id: outcome.journal.id, from: historyDir).state, .failed)
+    }
+
+    func testATrashOfWhichSomeWentIsDoneWithItsFailures() async throws {
+        let items = try make(["a.txt", "b.txt"])
+        try FileManager.default.removeItem(at: items[1].url)
+        let outcome = await executor.trash(items)
+        XCTAssertEqual(outcome.journal.state, .done)
+        XCTAssertEqual(outcome.journal.completedRemovals, 1)
+        XCTAssertEqual(names(outcome.failures), ["b.txt"])
+    }
+
+    /// When the history can't be updated, every file not tried yet is reported on its own.
+    func testFilesNotTriedAfterAHistoryErrorAreEachReported() {
+        let failures = RemovalExecutor.notAttempted(["/x/c.txt", "/x/d.txt"])
+        XCTAssertEqual(names(failures), ["c.txt", "d.txt"])
+        XCTAssertTrue(failures.allSatisfy { $0.message.contains("left as it is") })
+    }
+
+    func testARestoreThatPutNothingBackIsRecordedAsFailed() async throws {
+        let items = try make(["a.txt"])
+        let trashed = await executor.trash(items)
+        try Data("new".utf8).write(to: items[0].url) // the name is taken again
+        let plan = Restore.plan(trashed.journal).map { item in
+            RestoreItem(index: item.index, original: item.original, trashed: item.trashed, identity: item.identity, problem: nil)
+        }
+        let outcome = await executor.restore(plan, of: trashed.journal)
+        XCTAssertEqual(outcome.done, 0)
+        XCTAssertEqual(outcome.journal.state, .failed)
+    }
+
+    /// A restore that stopped half way still tells its trash journal which files are back.
+    func testRestoresAreFoldedIntoTheirTrashJournal() {
+        let entries = [RemovalEntry(original: "/x/a.txt", size: 1, identity: nil, trashed: "/T/a.txt"),
+                       RemovalEntry(original: "/x/b.txt", size: 1, identity: nil, trashed: "/T/b.txt")]
+        let trash = Journal(kind: .trash, removals: entries)
+        var back = RemovalEntry(original: "/x/a.txt", size: 1, identity: nil, trashed: "/T/a.txt")
+        back.restored = true
+        let interrupted = Journal(kind: .restore, undoOf: trash.id, removals: [back]) // still running
+        let failed = Journal(kind: .restore, undoOf: trash.id,
+                             removals: [RemovalEntry(original: "/x/b.txt", size: 1, identity: nil, trashed: "/T/b.txt")])
+        let merged = trash.mergingRestores([interrupted, failed])
+        XCTAssertEqual(merged.removals?.map(\.restored), [true, false])
+        XCTAssertEqual(merged.restoredCount, 1)
+    }
 }

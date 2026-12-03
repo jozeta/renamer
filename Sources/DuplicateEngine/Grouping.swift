@@ -1,13 +1,18 @@
 import Foundation
 import FileCore
 
-/// Builds groups of likely-related files from scored pairs.
+/// Builds groups of likely-related or visually similar files from scored pairs.
 public enum Grouping {
+    public static func likelyRelated(_ pairs: [PairScore], items: [URL: FileItem],
+                                     identical: [DuplicateGroup] = []) -> [DuplicateGroup] {
+        groups(pairs, kind: .likelyRelated, items: items, identical: identical)
+    }
+
     /// Files linked by pairs form one group (union-find). A group's score is its weakest pair, and
     /// its explanation that pair's evidence, so a weak link is never hidden behind a strong one.
     /// Pairs whose files are already in the same identical group are left out.
-    public static func likelyRelated(_ pairs: [PairScore], items: [URL: FileItem],
-                                     identical: [DuplicateGroup] = []) -> [DuplicateGroup] {
+    public static func groups(_ pairs: [PairScore], kind: MatchKind, items: [URL: FileItem],
+                              identical: [DuplicateGroup] = []) -> [DuplicateGroup] {
         var identicalGroup: [URL: UUID] = [:]
         for group in identical { for file in group.files { identicalGroup[file.url] = group.id } }
         let kept = pairs.filter { pair in
@@ -35,7 +40,7 @@ public enum Grouping {
             let urls = Set(groupPairs.flatMap { [$0.first, $0.second] })
             let files = urls.compactMap { items[$0] }
             guard files.count >= 2 else { return nil }
-            return DuplicateGroup(kind: .likelyRelated, files: files, score: weakest.score,
+            return DuplicateGroup(kind: kind, files: files, score: weakest.score,
                                   evidence: weakest.evidence, pairs: groupPairs)
         }
         .sorted { $0.score != $1.score ? $0.score > $1.score : ($0.files.first?.url.path ?? "") < ($1.files.first?.url.path ?? "") }

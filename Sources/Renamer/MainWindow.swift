@@ -206,21 +206,8 @@ struct MainWindow: View {
     }
 
     private func report(_ outcome: RenameOutcome, verb: String) {
-        switch outcome.journal.state {
-        case .done:
-            let count = outcome.renamed == 1 ? "1 item" : "\(outcome.renamed) items"
-            toasts.show("\(verb) \(count)", type: .ok,
-                        description: outcome.journal.kind == .rename ? "Undo with ⌥⌘Z or in History." : nil)
-        case .rolledBack:
-            toasts.show("Nothing was renamed", type: .bad,
-                        description: (outcome.failures.first.map { "\($0.message) " } ?? "") + "Every item is back at its old name.",
-                        duration: 8)
-        case .failed:
-            toasts.show("Some items could not be put back", type: .bad,
-                        description: "See History for where they are now.", duration: 0)
-        case .running:
-            break
-        }
+        guard let message = RenameReport.message(for: outcome, verb: verb) else { return }
+        toasts.show(message.title, type: message.type, description: message.description, duration: message.duration)
     }
 }
 

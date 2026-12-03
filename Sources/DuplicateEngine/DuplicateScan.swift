@@ -50,7 +50,7 @@ public struct DuplicateResult: Sendable {
     /// The result once these files are gone (moved to the Trash, say): groups left with one file
     /// disappear, and the saving is counted again.
     public func removing(_ urls: Set<URL>) -> DuplicateResult {
-        let kept = groups.compactMap { $0.removing(urls) }
+        let kept = groups.flatMap { $0.removing(urls) }
         let saving = kept.filter { $0.kind == .identical }.reduce(0) { $0 + $1.potentialSaving }
         return DuplicateResult(groups: kept, issues: issues, warnings: warnings, filesCompared: filesCompared,
                                potentialSaving: saving, skippedPlaceholders: skippedPlaceholders)

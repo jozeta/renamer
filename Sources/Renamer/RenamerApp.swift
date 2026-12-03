@@ -49,15 +49,7 @@ struct RenamerApp: App {
                 Button("Undo Last Rename…") { NotificationCenter.default.post(name: .undoLastRenameCommand, object: nil) }
                     .keyboardShortcut("z", modifiers: [.command, .option])
             }
-            CommandMenu("Duplicates") {
-                Button("Move Chosen Files to Trash…") {
-                    NotificationCenter.default.post(name: .trashDuplicatesCommand, object: nil)
-                }
-                .keyboardShortcut(.delete)
-                Button("Delete Chosen Files Permanently…") {
-                    NotificationCenter.default.post(name: .deleteDuplicatesCommand, object: nil)
-                }
-            }
+            DuplicatesCommands()
         }
 
         Settings {
@@ -77,4 +69,29 @@ struct RenamerApp: App {
         }
         .windowResizability(.contentSize)
     }
+}
+
+/// The Duplicates menu. Its items work only in the Duplicates section with files chosen; elsewhere
+/// they are disabled, so ⌘⌫ still reaches a text field (delete to the start of the line).
+struct DuplicatesCommands: Commands {
+    @FocusedValue(\.canRemoveDuplicates) private var canRemove
+
+    var body: some Commands {
+        CommandMenu("Duplicates") {
+            Button("Move Chosen Files to Trash…") {
+                NotificationCenter.default.post(name: .trashDuplicatesCommand, object: nil)
+            }
+            .keyboardShortcut(.delete)
+            .disabled(canRemove != true)
+            Button("Delete Chosen Files Permanently…") {
+                NotificationCenter.default.post(name: .deleteDuplicatesCommand, object: nil)
+            }
+            .disabled(canRemove != true)
+        }
+    }
+}
+
+extension FocusedValues {
+    /// Set by the Duplicates section: true while files are chosen and nothing is being removed.
+    @Entry var canRemoveDuplicates: Bool?
 }

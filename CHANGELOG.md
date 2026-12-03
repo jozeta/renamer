@@ -19,6 +19,16 @@ All notable changes to renamer are listed here, newest first.
   Permanently… as a separate action with its own confirmation; Restore… from History. Each file is
   checked again just before it goes, and every removal is journaled as it happens.
 - The status bar now sits under the content instead of covering its last row.
+- Changing which file to keep chooses again in identical groups, so the file marked to keep is
+  never left chosen for removal.
+- Removing a file from a likely-related group splits the group when the files left are no longer
+  linked, and each part keeps only the scores of pairs that are still there.
+- History counts what an operation did ("Moved 2 of 3 files to the Trash"); an operation that
+  removed or restored nothing shows Failed; a restore that stopped half way still marks the files
+  that came back.
+- An undo refused because a file changed since it was planned now says so, instead of nothing.
+- The Duplicates menu items are disabled outside the Duplicates section, so ⌘⌫ works in text
+  fields again; no new search starts while files are being removed.
 - A rename that failed part-way can be undone (History, or ⌥⌘Z) for the items left at their new
   names.
 - Undo is all or nothing: if a file is gone or was replaced or saved over after the undo was shown,

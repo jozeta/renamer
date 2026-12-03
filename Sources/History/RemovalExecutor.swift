@@ -114,12 +114,19 @@ public actor RemovalExecutor {
                 try writer.recordRemoval(journal.id, index: index, trashed: trashed)
             } catch {
                 // Without a record, a crash would lose where the next files went: stop here.
-                let message = "The history could not be updated, so the remaining files were left as they are."
-                journal.failures.append(JournalFailure(path: path, message: message))
+                journal.failures += Self.notAttempted(Array(paths[(index + 1)...]))
                 break
             }
         }
         return finish(journal, done: done, freed: freed)
+    }
+
+    /// One failure per file that wasn't tried because the history could not be updated.
+    static func notAttempted(_ paths: [String]) -> [JournalFailure] {
+        paths.map { path in
+            let name = (path as NSString).lastPathComponent
+            return JournalFailure(path: path, message: "The history could not be updated, so “\(name)” was left as it is.")
+        }
     }
 
     /// Trashes (returning where it went) or deletes one file.
@@ -159,7 +166,13 @@ public actor RemovalExecutor {
             }
             journal.removals?[position].restored = true
             restoredIndices.append(item.index)
-            try? writer.recordRestored(journal.id, index: position)
+            do {
+                try writer.recordRestored(journal.id, index: position)
+            } catch {
+                // The file is back; only History may not know it if the app stops before the end.
+                journal.failures.append(JournalFailure(path: item.original,
+                                                       message: "“\(name)” is back, but the history could not be updated."))
+            }
         }
         markRestored(restoredIndices, in: source)
         return finish(journal, done: restoredIndices.count, freed: 0)
@@ -177,7 +190,8 @@ public actor RemovalExecutor {
 
     private func finish(_ journal: Journal, done: Int, freed: Int64) -> RemovalOutcome {
         var final = journal
-        final.state = .done
+        // Done when anything was handled (failures are listed); failed when nothing was.
+        final.state = done == 0 && !journal.failures.isEmpty ? .failed : .done
         final.finished = Date()
         try? writer.write(final)
         writer.close(final.id)

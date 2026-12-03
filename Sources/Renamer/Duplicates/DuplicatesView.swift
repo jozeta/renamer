@@ -30,6 +30,7 @@ struct DuplicatesView: View {
         .sheet(item: $removal) { request in
             RemovalConfirmation(request: request, confirm: { confirm(request) }, cancel: { removal = nil })
         }
+        .focusedSceneValue(\.canRemoveDuplicates, model.result != nil && !model.selected.isEmpty && !model.isRemoving)
         .onReceive(NotificationCenter.default.publisher(for: .trashDuplicatesCommand)) { _ in requestRemoval(permanently: false) }
         .onReceive(NotificationCenter.default.publisher(for: .deleteDuplicatesCommand)) { _ in requestRemoval(permanently: true) }
     }
@@ -55,8 +56,8 @@ struct DuplicatesView: View {
             toasts.show(permanently ? "Deleted \(files) permanently" : "Moved \(files) to the Trash", type: .ok,
                         description: permanently ? nil : "Put them back from History if you need to.")
         } else {
-            let failed = outcome.failures.count == 1 ? "1 file was" : "\(outcome.failures.count) files were"
-            toasts.show("\(failed) left as they are", type: .bad,
+            let failed = outcome.failures.count == 1 ? "1 file was left as it is" : "\(outcome.failures.count) files were left as they are"
+            toasts.show(failed, type: .bad,
                         description: (outcome.failures.first.map { "\($0.message) " } ?? "")
                             + "History lists each file. \(outcome.done == 0 ? "Nothing" : files) removed.",
                         duration: 0)

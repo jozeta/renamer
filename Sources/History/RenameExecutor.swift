@@ -26,6 +26,12 @@ public struct RenameOutcome: Sendable {
     public let renamed: Int
     public let failures: [JournalFailure]
 
+    public init(journal: Journal, renamed: Int, failures: [JournalFailure]) {
+        self.journal = journal
+        self.renamed = renamed
+        self.failures = failures
+    }
+
     static let empty = RenameOutcome(journal: Journal(kind: .rename, entries: []), renamed: 0, failures: [])
 }
 

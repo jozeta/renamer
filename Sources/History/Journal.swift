@@ -152,3 +152,38 @@ public struct Journal: Codable, Sendable, Equatable, Identifiable {
         return entries[index].original
     }
 }
+
+public extension Journal {
+    /// Files this removal or restore actually handled: trashed, deleted or put back.
+    var completedRemovals: Int {
+        (removals ?? []).filter { entry in
+            switch kind {
+            case .trash: entry.trashed != nil
+            case .permanentDelete: entry.removed
+            case .restore: entry.restored
+            case .rename, .undo: false
+            }
+        }.count
+    }
+
+    /// Files of this trash operation that are back where they were.
+    var restoredCount: Int { (removals ?? []).filter(\.restored).count }
+
+    /// The trash journal with every file one of `restores` put back marked as restored, also from a
+    /// restore that stopped half way (its progress lists the files that went back).
+    func mergingRestores(_ restores: [Journal]) -> Journal {
+        guard kind == .trash, var merged = removals else { return self }
+        func key(_ entry: RemovalEntry) -> String { entry.original + "\u{0}" + (entry.trashed ?? "") }
+        let back = Set(restores.filter { $0.kind == .restore && $0.undoOf == id }
+            .flatMap { $0.removals ?? [] }
+            .filter(\.restored)
+            .map(key))
+        guard !back.isEmpty else { return self }
+        for index in merged.indices where back.contains(key(merged[index])) {
+            merged[index].restored = true
+        }
+        var journal = self
+        journal.removals = merged
+        return journal
+    }
+}

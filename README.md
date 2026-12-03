@@ -295,7 +295,8 @@ aren't downloaded are never downloaded: they are compared by name and details on
 ticked in the Remove column; the green seal marks the file kept. Which one is kept is set in the
 bar under the results: *Keep* the oldest (the default), newest, largest, smallest or shortest path,
 and *Prefer Folder…* to keep the file inside a folder you choose first when a group has one there
-(the chip shows it; ✕ removes it). Apply to Identical Groups chooses again with the current rules.
+(the chip shows it; ✕ removes it). Changing either chooses again in every identical group;
+Apply to Identical Groups does the same after you have ticked files by hand.
 Tick or untick any file; Invert swaps a group's choice; Clear unticks everything. Likely-related
 groups are never ticked for you, because their files aren't proven copies: use Apply Rules to This
 Group, or tick files yourself. The bar shows how many files are chosen and up to how much space

@@ -156,4 +156,33 @@ final class RemovalModelTests: XCTestCase {
         let again = AppSettings(defaults: defaults)
         XCTAssertEqual(again.selectionRules, [.keepInFolders(["/A"]), .keepNewest])
     }
+
+    /// Review finding: the file marked "keep" must never stay chosen for removal.
+    func testChangingTheRulesChoosesAgainInIdenticalGroups() async throws {
+        for (index, name) in ["a.txt", "b.txt", "c.txt"].enumerated() {
+            try write(name, "same")
+            let date = Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 100)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: folder.appendingPathComponent(name).path)
+        }
+        await scan()
+        XCTAssertEqual(names(model.selected), ["b.txt", "c.txt"], "keep the oldest")
+        model.rules = [.keepNewest]
+        XCTAssertEqual(names(model.selected), ["a.txt", "b.txt"])
+        XCTAssertFalse(model.selected.contains(model.keeper(of: try group(.identical))))
+    }
+
+    /// Review finding: a scan started during a removal would list files that are on their way out.
+    func testNoScanStartsWhileARemovalRuns() async throws {
+        for index in 0..<60 { try write("copy \(index).txt", "same") }
+        await scan()
+        let plan = model.removalPlan()
+        XCTAssertEqual(plan.items.count, 59)
+        let removal = Task { await model.remove(plan, permanently: false) }
+        let deadline = Date().addingTimeInterval(5)
+        while !model.isRemoving && Date() < deadline { await Task.yield() }
+        XCTAssertTrue(model.isRemoving)
+        XCTAssertFalse(model.canStart)
+        _ = await removal.value
+        XCTAssertTrue(model.canStart)
+    }
 }

@@ -110,12 +110,39 @@ final class SelectionTests: XCTestCase {
         let pairs = [PairScore(first: files[0].url, second: files[1].url, score: 80, evidence: []),
                      PairScore(first: files[1].url, second: files[2].url, score: 70, evidence: [])]
         let related = DuplicateGroup(kind: .likelyRelated, files: files, score: 70, evidence: [], pairs: pairs)
-        let smaller = try XCTUnwrap(related.removing([files[2].url]))
+        let remaining = related.removing([files[2].url])
+        XCTAssertEqual(remaining.count, 1)
+        let smaller = try XCTUnwrap(remaining.first)
         XCTAssertEqual(smaller.id, related.id)
         XCTAssertEqual(smaller.files.map(\.url.path), ["/x/a.txt", "/x/b.txt"])
         XCTAssertEqual(smaller.pairs.count, 1)
         XCTAssertEqual(smaller.score, 80, "the weakest remaining pair")
-        XCTAssertNil(related.removing([files[0].url, files[1].url]), "one file is not a group")
+        XCTAssertTrue(related.removing([files[0].url, files[1].url]).isEmpty, "one file is not a group")
+    }
+
+    /// Review finding: a related group is a chain of pairs; without its middle file it falls apart.
+    func testRemovingTheMiddleOfAChainSplitsTheGroup() throws {
+        let files = ["a", "b", "c", "d", "e"].map { item("/x/\($0).txt") }
+        func pair(_ lhs: Int, _ rhs: Int, _ score: Int) -> PairScore {
+            PairScore(first: files[lhs].url, second: files[rhs].url, score: score,
+                      evidence: [Evidence(criterion: "pair", observed: "\(lhs)-\(rhs)", contribution: score)])
+        }
+        // a–b 80, b–c 60, c–d 90, d–e 70: without b, a is alone and c–d–e stays together.
+        let related = DuplicateGroup(kind: .likelyRelated, files: files, score: 60, evidence: [],
+                                     pairs: [pair(0, 1, 80), pair(1, 2, 60), pair(2, 3, 90), pair(3, 4, 70)])
+        let remaining = related.removing([files[1].url])
+        XCTAssertEqual(remaining.count, 1)
+        let group = try XCTUnwrap(remaining.first)
+        XCTAssertEqual(group.files.map(\.name), ["c.txt", "d.txt", "e.txt"])
+        XCTAssertEqual(group.score, 70)
+        XCTAssertEqual(group.evidence.first?.observed, "3-4", "the explanation of a pair that is still there")
+        XCTAssertEqual(group.id, related.id, "the largest part keeps the group's place")
+
+        // Without c: a–b and d–e are two groups now; only one of them keeps the id.
+        let split = related.removing([files[2].url])
+        XCTAssertEqual(split.map { $0.files.map(\.name) }.sorted { $0[0] < $1[0] }, [["a.txt", "b.txt"], ["d.txt", "e.txt"]])
+        XCTAssertEqual(Set(split.map(\.id)).count, 2)
+        XCTAssertEqual(split.filter { $0.id == related.id }.count, 1)
     }
 
     func testRemovingFilesFromAResultDropsEmptiedGroupsAndRecountsTheSaving() {

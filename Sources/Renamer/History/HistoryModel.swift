@@ -41,7 +41,9 @@ final class HistoryModel {
             return (loaded.journals, loaded.problems.count)
         }.value
         guard current == generation else { return }
-        journals = all
+        // Trash journals learn which files came back, also from a restore that stopped half way.
+        let restores = all.filter { $0.kind == .restore }
+        journals = restores.isEmpty ? all : all.map { $0.mergingRestores(restores) }
         unfinished = all.filter { $0.state == .running && !$0.kind.isRemoval && $0.created < launched }
         unreadableCount = problems
     }
@@ -69,7 +71,13 @@ final class HistoryModel {
     }
 
     func isUndone(_ journal: Journal) -> Bool {
-        journals.contains { $0.undoOf == journal.id && $0.state == .done }
+        if journal.kind == .trash { return journal.restoredCount > 0 }
+        return journals.contains { $0.undoOf == journal.id && $0.state == .done }
+    }
+
+    /// Cut off in an earlier session (a crash, a power cut): it will never finish by itself.
+    func isInterrupted(_ journal: Journal) -> Bool {
+        journal.state == .running && journal.created < launched
     }
 
     /// The newest rename that can still be undone (for Undo Last Rename).
