@@ -45,6 +45,22 @@ final class RenamerModelTests: XCTestCase {
 
     private func step(_ kind: RenameStep.Kind) -> RenameStep { RenameStep(kind: kind) }
 
+    /// While a scan adds batches, the preview is asked for again and again; only one computation
+    /// runs at a time and the last one matches the final inputs.
+    func testPreviewsNeverRunSideBySide() async {
+        await make((0..<10_000).map { "file \($0).txt" })
+        renamer.pipeline = Pipeline(steps: [step(.replace(find: "file", with: "f", occurrence: .all, caseSensitive: true))])
+        await renamer.settle()
+        for _ in 0..<12 {
+            renamer.inputsChanged() // as each scan batch does
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        await renamer.settle()
+        XCTAssertEqual(renamer.previewGauge.highest, 1)
+        XCTAssertEqual(renamer.proposals.count, 10_000)
+        XCTAssertTrue(renamer.proposals.allSatisfy { $0.newName.hasPrefix("f ") })
+    }
+
     func testChangingThePipelineUpdatesTheProposals() async {
         await make(["a.txt", "b.txt"])
         renamer.pipeline = Pipeline(steps: [step(.changeCase(.upper))])

@@ -35,8 +35,13 @@ final class RenamerModel {
     }
 
     private(set) var proposals: [RenameProposal] = [] {
-        didSet { proposalByID = Dictionary(proposals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
+        didSet {
+            proposalByID = Dictionary(proposals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            previewRevision += 1
+        }
     }
+    /// Changes whenever the preview does (cheaper to watch than the proposals themselves).
+    private(set) var previewRevision = 0
     /// The preview row for each listed item.
     private(set) var proposalByID: [URL: RenameProposal] = [:]
     private(set) var counts = Counts()
@@ -48,6 +53,11 @@ final class RenamerModel {
     /// Pipeline output before validation, kept to re-check a selection on its own.
     private var unvalidated: [RenameProposal] = []
     private var task: Task<Void, Never>?
+    /// The computation in flight. Cancelling a task doesn't stop work already handed to a detached
+    /// one, so a new request waits for it instead of running alongside it.
+    private var computing: Task<Void, Never>?
+    /// How many previews are computing at once (for tests: never more than one).
+    let previewGauge = ConcurrencyGauge()
     private var generation = 0
     @ObservationIgnored private let metadata = ImageMetadataCache()
 
@@ -134,11 +144,21 @@ final class RenamerModel {
                 try? await Task.sleep(for: delay)
                 if Task.isCancelled { return }
             }
-            let (raw, validated) = await Task.detached(priority: .userInitiated) {
+            // One computation at a time; only the newest request runs once it is done.
+            while let inFlight = self?.computing { await inFlight.value }
+            guard let self, !Task.isCancelled, self.generation == current else { return }
+            let gauge = previewGauge
+            let work = Task.detached(priority: .userInitiated) {
+                gauge.enter()
+                defer { gauge.leave() }
                 let raw = PipelineEngine.apply(inputs.pipeline, to: inputs.items, context: inputs.context)
                 return (raw, Validator.validate(raw, protected: inputs.protected))
-            }.value
-            guard let self, self.generation == current else { return }
+            }
+            let finished = Task { _ = await work.value }
+            computing = finished
+            let (raw, validated) = await work.value
+            if computing == finished { computing = nil }
+            guard generation == current else { return }
             self.unvalidated = raw
             self.proposals = validated
             self.counts = Self.count(validated)
@@ -184,4 +204,22 @@ final class ImageMetadataCache: @unchecked Sendable {
         for url in urls { values.removeValue(forKey: url) }
         lock.unlock()
     }
+}
+
+/// Counts how many pieces of work run at the same time, and the most there have been.
+final class ConcurrencyGauge: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running = 0
+    private var most = 0
+
+    var highest: Int { lock.withLock { most } }
+
+    func enter() {
+        lock.withLock {
+            running += 1
+            most = max(most, running)
+        }
+    }
+
+    func leave() { lock.withLock { running -= 1 } }
 }

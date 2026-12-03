@@ -29,6 +29,20 @@ What was slow (found with `sample` on the test process):
   prefetched, so every file's metadata was fetched twice, plus an `lstat` and a lookup of the parent
   folder's name. Listed children now read the prefetched values (`FileItem.load(listed:in:parentName:)`)
   and keep the same standardized URL as `FileItem.load(_:)`.
+- **App main thread**: the file table filtered and sorted all rows in `body`, on the main thread,
+  for every scan batch and every preview update; with 100,000 files the window stopped responding.
+  `VisibleRows` now does it off the main thread, one sort at a time, merging the requests that
+  arrive meanwhile. The rename preview had the same pile-up (nine computations at once during a
+  scan, because cancelling a task doesn't stop its detached work); now a new preview waits for the
+  one in flight and runs only if it is still the newest.
 - **Memory**: the scan and the duplicate scan run on threads without a run loop, so Foundation's
   temporary objects were never freed until the work ended. An autorelease pool per folder, per
   hashed file, per blocking key and per scored pair frees them as the work goes.
+
+## In the app
+
+Checked with the same 100,000 files in a folder on the Desktop (deleted afterwards), the 6-step
+demo pipeline in place: every file listed and the preview complete about 15–20 s after opening;
+the window answered accessibility queries in under 0.2 s throughout; Escape cancelled the scan at
+once (CPU back to idle, the preview complete for the files found); scrolling 4,000 rows stayed
+smooth.

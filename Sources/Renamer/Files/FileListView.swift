@@ -12,10 +12,23 @@ struct FileListView: View {
     @Binding var selection: Set<URL>
     @State private var sortOrder = [KeyPathComparator(\FileItem.name, comparator: .localizedStandard)]
     @State private var filter = PreviewFilter.all
+    /// Filtered and sorted off the main thread when the list is large (never in `body`).
+    @State private var rows = VisibleRows()
 
-    private var visibleItems: [FileItem] {
-        let items = filter == .all ? model.items : model.items.filter { filter.includes(renamer.proposalByID[$0.id]) }
-        return items.sorted(using: sortOrder)
+    /// What the rows depend on; when any of it changes, the rows are worked out again.
+    private struct RowInputs: Equatable {
+        let files: Int
+        let preview: Int
+        let filter: PreviewFilter
+        let sort: [KeyPathComparator<FileItem>]
+    }
+
+    private var rowInputs: RowInputs {
+        RowInputs(files: model.revision, preview: renamer.previewRevision, filter: filter, sort: sortOrder)
+    }
+
+    private func updateRows() {
+        rows.update(items: model.items, proposals: filter == .all ? [:] : renamer.proposalByID, filter: filter, sort: sortOrder)
     }
 
     private var extensionSort: KeyPathComparator<FileItem> {
@@ -52,6 +65,7 @@ struct FileListView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .addFilesCommand)) { _ in chooseFiles() }
+        .onChange(of: rowInputs, initial: true) { updateRows() }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -83,7 +97,7 @@ struct FileListView: View {
     }
 
     private var table: some View {
-        Table(visibleItems, selection: $selection, sortOrder: $sortOrder) {
+        Table(rows.items, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Original", value: \.name, comparator: .localizedStandard) { item in
                 Label {
                     OriginalNameCell(item: item, proposal: renamer.proposalByID[item.id])
