@@ -30,14 +30,16 @@ which is the easiest way to drive the app in a check.
 - `Package.swift`: SwiftPM manifest (macOS 14+)
 - `Sources/FileCore/`: scanning, file metadata (incl. EXIF), file operations, protected paths,
   SQLite hash cache
-- `Sources/RenameEngine/`: rename steps, pipeline, tokens, validation, two-phase rename plan
-- `Sources/DuplicateEngine/`: hashing, similarity, scoring with evidence, grouping, selection rules
+- `Sources/RenameEngine/`: rename steps, pipeline, tokens, validation, two-phase rename plan, presets
+- `Sources/DuplicateEngine/`: hashing, perceptual image hashes and BK-tree, similarity, scoring with
+  evidence, grouping, selection rules, CSV/JSON reports
 - `Sources/History/`: operation journal, undo and Trash-restore planning
 - `Sources/Renamer/`: the SwiftUI app; `DesignSystem/LadaGlass.swift` is the copied Låda Glass file;
   `Files/` (list and preview table), `Renamer/` (pipeline editor, step editor, confirmation),
   `Duplicates/` (setup, progress, results, comparison, selection bar, removal confirmation),
   `History/` (history, undo, restore, recovery banner), `Settings/`
-- `Tests/<Target>Tests/`: XCTest per target
+- `Tests/<Target>Tests/`: XCTest per target; `Tests/PerformanceTests` runs 100,000 generated files
+  against the budgets in `docs/performance.md`, only with `RENAMER_PERF=1` (use `-c release`)
 
 Engines never import SwiftUI or AppKit; the app never touches the file system except through
 FileCore.
@@ -83,6 +85,18 @@ FileCore.
   Restore goes through `renamex_np(RENAME_EXCL)` and takes the original as a path string. A bottom
   `safeAreaInset` on the `NavigationSplitView` doesn't shrink the detail column; put it on the
   detail content. `.tint(.red)` needs `.borderedProminent` to show on macOS.
+- Gotchas learned in phase 5: never sort or filter the file list in a view's `body` (100,000 rows
+  froze the window); `VisibleRows` does it off the main thread. Cancelling a task doesn't stop work
+  it handed to `Task.detached`, so repeated requests pile up: wait for the work in flight and run
+  only the newest (`RenamerModel.schedule`, `VisibleRows`). Background loops over many files need
+  an `autoreleasepool` per file or folder, or Foundation's temporary objects grow to gigabytes.
+  `url.standardizedFileURL` makes a new URL and drops prefetched resource values; a listing's
+  children come back as `/private/var/…` while standardized items are `/var/…` (FileItem keeps the
+  standardized one). Dictionaries keyed by bridged `NSString` paths are slow; call
+  `makeContiguousUTF8()` first. Compile regexes once per run (`RegexStep.Prepared`). A toolbar
+  `Menu` shown as an icon is read by VoiceOver as its symbol's name ("Share"); show its title.
+  Imported presets are decoded only after a size check and checked like the step editor's ranges.
+  Profile with `sample <pid>` while the perf test or the app runs.
 - Driving the app in a check: System Events' `entire contents` returns nothing for this window;
   walk `UI elements` recursively, select list rows with `set selected of row n` (lists in tree
   order: sidebar, steps, preview) and set text fields with `set value`. The window doesn't always

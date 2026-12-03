@@ -42,6 +42,13 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 - Removing duplicates: rules for which file to keep (oldest, newest, largest, smallest, shortest
   path, a preferred folder), a summary of every file first, Move to Trash, a separate Delete
   Permanently, and Restore from History.
+- Visually similar images: pictures that show the same thing (resized, recompressed, turned) are
+  found by perceptual hash (pHash, dHash or aHash) and scored up to 99 with the bits that differ.
+- Presets: save the steps under a name, apply them later, and import or export them as files.
+- Reports: export the groups shown as CSV (for spreadsheets) or JSON, with scores, explanations and
+  what is kept and chosen.
+- Fast with large collections: 100,000 files are scanned in about 9 s and previewed in under 3 s,
+  and the window stays responsive while it works ([measurements](docs/performance.md)).
 - Adding files and folders by drop, ⌘O or Finder; file details; protected folders.
 
 The [design](docs/superpowers/specs/2026-12-03-renamer-design.md) describes the whole app. Older
@@ -55,7 +62,7 @@ versions are listed in [CHANGELOG.md](CHANGELOG.md).
 | 2. Renamer | Rename steps, tokens, regex, numbering, live preview, safe execution with rollback, crash recovery, undo, History | done (unreleased) |
 | 3. Duplicate finder | Exact hashing with cache, name/metadata/fuzzy matching, explained scores, grouping, comparison view | done (unreleased) |
 | 4. File management | Selection rules, recommended keeper, live savings, Trash and restore, permanent delete | done (unreleased) |
-| 5. Advanced | Perceptual image hashing, saved presets, CSV/JSON reports, performance on 100k+ files | planned |
+| 5. Advanced | Perceptual image hashing, saved presets, CSV/JSON reports, performance on 100k+ files | done (unreleased) |
 
 ## Screenshots
 
@@ -77,7 +84,15 @@ versions are listed in [CHANGELOG.md](CHANGELOG.md).
     <td><img src="docs/screenshots/duplicates-light.png" alt="An identical group in light mode" width="420"><br>An identical group: same hash, score 100, and how much keeping one copy would free</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/settings-duplicates.png" alt="Duplicates settings" width="300"><br>Settings → Duplicates: what is compared, and the points per signal</td>
+    <td><img src="docs/screenshots/duplicates-visual-dark.png" alt="A visually similar group with thumbnails and the bits that differ" width="420"><br>Visually similar images: the same picture in three sizes, with the hash bits that differ per pair; nothing is chosen for you</td>
+    <td><img src="docs/screenshots/duplicates-visual-light.png" alt="A visually similar group in light mode" width="420"><br>The same in light mode: 2 of 64 bits differ, at a different resolution</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings-duplicates.png" alt="Duplicates settings" width="300"><br>Settings → Duplicates: what is compared, similar images, and the points per signal</td>
+    <td><img src="docs/screenshots/export-report.png" alt="The Export Report menu" width="420"><br>Export Report: the groups shown as CSV for spreadsheets, or JSON</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/presets-menu.png" alt="The Presets menu with a saved preset" width="360"><br>Presets: apply saved steps, save the current ones, import or manage them</td>
     <td></td>
   </tr>
   <tr>
@@ -153,7 +168,8 @@ puts them all back.
 | Number in order of | Name (2 before 10) | The numbering order of a new pipeline: name as Finder sorts it, exact name, created, modified, size, date taken (EXIF) or the order the files were added. Each pipeline can change it. |
 | Keep history for | 90 days | Finished operations older than this are removed when renamer starts. Unfinished ones are always kept. |
 
-The pipeline itself is remembered between launches.
+The pipeline itself is remembered between launches, and so are saved presets (Reset to defaults
+keeps them).
 
 **Duplicates**
 
@@ -161,11 +177,14 @@ The pipeline itself is remembered between launches.
 |---|---|---|
 | Identical content | on, SHA-256 | Finds files with the same contents. SHA-1 and MD5 are offered only to match lists made by other tools. |
 | Likely related | on | Also groups files with similar names and details (see Scores below). |
+| Similar images | on, pHash | Also groups images that show the same picture (resized, recompressed, turned), by perceptual hash. pHash is the most reliable; dHash and aHash find more look-alikes, and more that aren't. Images in the cloud that aren't downloaded are left out. |
+| Bits that may differ | 8 | 0–20 of the 64 bits of an image hash. More finds more look-alikes, and more that aren't. |
 | Show from score | 50 | Likely-related groups scoring less are hidden; the results screen can change it too. Identical groups always show. |
 | Smallest file | Any size | Files smaller than this are left out (1 KB, 100 KB, 1 MB, 10 MB, 100 MB). |
 | Empty files | on | Lists zero-byte files as their own group. |
 | Files read at once | 4 | 1–16. More is faster on SSDs; 1–2 suits hard drives and network volumes. |
 | Scoring | see Scores | Points per signal: same name 60, similar name 50, name threshold 85 %, same size 35, similar size 10, same type 5, modified together 10, same image size 10, taken together 20. |
+| Look-alike images | 92 | 50–98. Points for two images with the same hash; each differing bit takes one off, and names and details add up to at most 99. |
 
 **Safety**
 
@@ -240,6 +259,13 @@ folder (case and Unicode form count as equal on Mac volumes that ignore case), i
 are in the same batch. Warnings: names starting with a dot (hidden) or containing `:` (shown as `/`
 in Finder).
 
+**Save and reuse steps (presets).** Presets (next to Add Step) → Save Steps as Preset… keeps the
+steps and the numbering order under a name; saving under a name that exists replaces that preset.
+Pick a preset under Apply to use it: the steps are replaced (renamer asks first when the current
+steps aren't saved). Manage Presets… renames, exports and deletes them; Import Preset… adds a
+preset file, checked first (at most 100 steps, texts of up to 1,000 characters, numbers in the
+editor's ranges, valid expressions); a preset with a name in use gets a number.
+
 **Rename.** Rename All… (⌘R) or Rename Selected… (⇧⌘R) shows every change and every row that is
 left out, with its reason. Rename moves every item to a temporary name first, then to its new
 name, so swapping names (a ↔ b) and cycles work. If any move fails, every item goes back to its old
@@ -291,6 +317,13 @@ file under two names) are one file, not duplicates; symlinks and packages (apps,
 are not compared. Files in iCloud or another cloud folder that
 aren't downloaded are never downloaded: they are compared by name and details only.
 
+**Similar images.** With Similar images on (Settings → Duplicates), images that show the same
+picture are listed as Visually Similar groups; the filter above the results shows only them. The
+score starts at Look-alike images (92) and loses a point per differing bit, so the evidence reads
+like "pHash: 3 of 64 bits differ", plus a different resolution when there is one. Only one file of
+each identical group is compared. These files are not copies: nothing in them is chosen for
+removal unless you tick it.
+
 **Choose what to remove.** After a search, every identical group has all its files but one
 ticked in the Remove column; the green seal marks the file kept. Which one is kept is set in the
 bar under the results: *Keep* the oldest (the default), newest, largest, smallest or shortest path,
@@ -319,6 +352,12 @@ Restore…. It lists what goes back, and what can't: a file no longer in the Tra
 been taken in its folder since (nothing is ever overwritten). Restored files show "Put back"; the
 operation shows Restored, or Partly restored. If renamer stops in the middle of a removal, History
 shows which files reached the Trash, and those can be restored the same way.
+
+**Export a report.** After a search, Export Report in the toolbar saves the groups shown (with the
+filter and minimum score applied) as CSV or JSON: each group's kind, score and explanation, and
+each file's path, name, size, dates, hash, whether the rules keep it and whether it is chosen. CSV
+is UTF-8 with a byte order mark; a cell that starts with `=`, `+`, `-` or `@` gets a leading `'` so
+spreadsheets show it as text instead of running it.
 
 **Keyboard shortcuts.** ⌘1 Renamer · ⌘2 Duplicates · ⌘3 History · ⌘O add files · ⌘R rename all · ⇧⌘R rename selected · ⌥⌘Z undo last
 rename · ⌘⌫ move chosen duplicates to the Trash · ⌥⌘I inspector · Delete remove rows from the list · ⌘, settings.

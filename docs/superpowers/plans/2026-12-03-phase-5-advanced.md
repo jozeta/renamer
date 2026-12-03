@@ -48,10 +48,11 @@ Tests `Tests/FileCoreTests/ImagePixelsTests.swift`, `Tests/DuplicateEngineTests/
 - Produces: `ImagePixels.grayscale(_ url: URL, side: Int) throws(ImagePixelsError) -> [Float]` (side×side,
   0…1, row-major; orientation applied; thumbnail at most 256 px from ImageIO, then drawn into a
   `side`×`side` DeviceGray context). `ImagePixelsError: unreadable(URL), notAnImage(URL)`.
-- Produces: `PerceptualHash.average(_ pixels: [Float]) -> UInt64` (8×8), `.difference(_:) -> UInt64`
-  (9×8 rows), `.dct(_:) -> UInt64` (32×32 input, top-left 8×8 of a 2-D DCT-II without the DC term,
-  bits above the median), `PerceptualHash.distance(_ a: UInt64, _ b: UInt64) -> Int` (popcount of xor).
-  `PerceptualAlgorithm: String, Codable, CaseIterable { average, difference, dct }`, default `dct`.
+- Produces (as built): `PerceptualHash.hash(_ pixels: [Float], _ algorithm: PerceptualAlgorithm) -> UInt64`
+  and `PerceptualHash.distance(_ a: UInt64, _ b: UInt64) -> Int` (popcount of xor).
+  `PerceptualAlgorithm: String, Codable, CaseIterable { dct, difference, average }`, default `dct`,
+  with `side` (the input size: 32 for the DCT, top-left 8×8 of a 2-D DCT-II without the DC term,
+  bits above the median; 9 for difference, 9×8 rows; 8 for average) and `title` (pHash, dHash, aHash).
 - [ ] **Step 1: Failing tests:** a generated 400×300 PNG and a 100×75 resize of it differ by ≤ 4 bits
   in every hash; a JPEG at quality 0.5 of it ≤ 6; a different generated image (other shapes) ≥ 20 in
   `dct`; an image with EXIF orientation 6 and its upright rotation ≤ 4; a text file named `x.jpg`

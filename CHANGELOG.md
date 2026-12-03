@@ -4,6 +4,20 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+- Visually similar images: Duplicates finds pictures that show the same thing (resized,
+  recompressed, turned) by perceptual hash (pHash, dHash or aHash), as their own group kind with a
+  Visually Similar filter. Scores go up to 99 and name the bits that differ and any difference in
+  resolution. Settings → Duplicates: Similar images, Bits that may differ (8), Look-alike images
+  (92). Image hashes are cached; images in the cloud that aren't downloaded are left out.
+- Presets: save the steps under a name, apply them (renamer asks first when the current steps
+  aren't saved), rename, delete, import and export them. Imported files are checked before use:
+  size, format and version, text lengths, number ranges and regular expressions.
+- Export Report saves the duplicate groups shown as CSV (UTF-8, spreadsheet-safe: cells that would
+  run as formulas are made text) or JSON, with scores, explanations, the file kept and the files
+  chosen.
+- Much faster with large collections (100,000 files): scanning 9 s instead of 15, preview and
+  checks under 3 s instead of 11, duplicate search 18 s instead of 78, and far less memory. The
+  window stays responsive while a large list is scanned and previewed.
 - Duplicates (⌘2): search folders, drives or the Renamer list for identical files (size, then
   partial, then full SHA-256; SHA-1 and MD5 for compatibility) and likely-related files (names,
   sizes, dates, photo details). Every group has a 0–100 score with its evidence; only identical
