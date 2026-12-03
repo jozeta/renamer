@@ -13,7 +13,8 @@ public enum TemplateError: Error, Equatable, Sendable {
         case let .unclosedBrace(position):
             "The “{” at position \(position + 1) is never closed. Use “{{” for a literal brace."
         case let .badFormat(format, position):
-            "The format “\(format)” at position \(position + 1) can't be used: dates can't contain “/” or “:”, and counters use zeros (000)."
+            "The format “\(format)” at position \(position + 1) can't be used: "
+                + "dates can't contain “/” or “:”, and counters use zeros (000)."
         }
     }
 }

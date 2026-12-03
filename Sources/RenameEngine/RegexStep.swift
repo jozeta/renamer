@@ -111,8 +111,8 @@ enum RegexStep {
             return namedGroupNumbers[index]
         }
 
-        func template(_ replacement: String) throws(RegexError) -> Template {
-            var parts: [Template.Part] = []
+        func template(_ replacement: String) throws(RegexError) -> RegexTemplate {
+            var parts: [RegexTemplate.Part] = []
             var literal = ""
             var characters = Array(replacement)[...]
             while let character = characters.popFirst() {
@@ -135,7 +135,7 @@ enum RegexStep {
                 }
             }
             parts.append(.literal(literal))
-            return Template(parts: parts)
+            return RegexTemplate(parts: parts)
         }
 
         /// Group numbers of the named groups, in the order the names appear.
@@ -181,8 +181,11 @@ enum RegexStep {
         }
     }
 
-    struct Template {
-        enum Part { case literal(String), group(Int) }
+}
+
+/// A parsed replacement: literal text and group references.
+struct RegexTemplate {
+    enum Part { case literal(String), group(Int) }
         let parts: [Part]
 
         func expand(_ match: NSTextCheckingResult, in source: NSString) -> String {
@@ -195,5 +198,4 @@ enum RegexStep {
                 }
             }.joined()
         }
-    }
 }

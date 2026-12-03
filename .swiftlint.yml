@@ -5,3 +5,8 @@ excluded:
 disabled_rules:
   - trailing_comma
 line_length: 140
+# A switch over an enum's cases is not branching complexity; the step and token enums are long by design.
+cyclomatic_complexity:
+  ignores_case_statements: true
+identifier_name:
+  excluded: [id, ok, at, to]
