@@ -1,5 +1,7 @@
 # Per-app decisions and reasoned waivers for the app standards
 # (~/Desktop/code/tools/standards/STANDARDS.md). key=value, parsed, never executed.
 baseline=2026-11              # held to the full security and UX baseline (rollout rules count as important)
-design=family
+design=family                 # native macOS look (sidebar, Table, inspector, system colours) with Låda Glass
+                              # as accents only (chips, states, toasts, About, settings rows): a dense
+                              # file utility reads better without frosted panels. See docs/superpowers/specs.
 design_decided=2026-12-03
