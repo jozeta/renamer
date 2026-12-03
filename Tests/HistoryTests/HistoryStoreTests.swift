@@ -37,9 +37,9 @@ final class HistoryStoreTests: XCTestCase {
         let first = await rename(try make(["a.txt"]), to: ["b.txt"])
         let second = await rename(try make(["c.txt"]), to: ["d.txt"])
         try Data("not json".utf8).write(to: historyDir.appendingPathComponent("broken.json"))
-        let store = HistoryStore(directory: historyDir)
-        XCTAssertEqual(store.all().map(\.id), [second.journal.id, first.journal.id])
-        XCTAssertEqual(store.problems.count, 1)
+        let loaded = HistoryStore(directory: historyDir).load()
+        XCTAssertEqual(loaded.journals.map(\.id), [second.journal.id, first.journal.id])
+        XCTAssertEqual(loaded.problems.count, 1)
     }
 
     func testPruneRemovesOnlyOldFinishedJournals() async throws {

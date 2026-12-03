@@ -115,12 +115,13 @@ final class RenamerModelTests: XCTestCase {
         let journal = history.journals[0]
         XCTAssertTrue(history.canUndo(journal))
         XCTAssertEqual(history.lastUndoableRename?.id, journal.id)
-        XCTAssertEqual(history.undoPlan(for: journal).count, 2)
+        let request = await history.undoPlan(for: journal)
+        XCTAssertEqual(request.items.count, 2)
         defer {
             XCTAssertFalse(history.canUndo(journal), "an operation is undone once")
             XCTAssertNil(history.lastUndoableRename)
         }
-        let undone = await history.undo(journal)
+        let undone = await history.undo(request)
         XCTAssertEqual(undone.renamed, 2)
         XCTAssertEqual(listing(), ["a.txt", "b.txt"])
         XCTAssertEqual(files.items.map(\.name).sorted(), ["a.txt", "b.txt"])
@@ -132,5 +133,40 @@ final class RenamerModelTests: XCTestCase {
         renamer.pipeline = Pipeline(steps: [step(.trim)])
         let again = RenamerModel(files: files, settings: settings, history: history)
         XCTAssertEqual(again.pipeline, renamer.pipeline)
+    }
+
+    /// Review finding: the undo runs the plan the user confirmed, not one worked out again later.
+    func testUndoRunsTheConfirmedPlan() async throws {
+        await make(["a.txt", "b.txt"])
+        renamer.pipeline = Pipeline(steps: [step(.changeCase(.upper))])
+        _ = await renamer.rename(selectedOnly: nil)
+        let request = await history.undoPlan(for: history.journals[0])
+        XCTAssertTrue(request.items.allSatisfy { $0.problem == nil })
+        // After the user saw the list, A.txt went away. A fresh plan would quietly move only B.txt back.
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("A.txt"))
+        let outcome = await history.undo(request)
+        XCTAssertEqual(outcome.renamed, 0)
+        XCTAssertEqual(listing(), ["B.txt"], "nothing moved")
+    }
+
+    /// Review finding: a rename still running in this session is not an interrupted one.
+    func testOnlyJournalsFromBeforeLaunchCountAsInterrupted() async throws {
+        let writer = JournalWriter(directory: history.store.directory)
+        let live = Journal(kind: .rename, entries: [RenameEntry(original: "/x/a", temporary: "/x/.t", final: "/x/b")])
+        let old = Journal(created: Date(timeIntervalSinceNow: -3600), kind: .rename,
+                          entries: [RenameEntry(original: "/x/c", temporary: "/x/.u", final: "/x/d")])
+        try writer.write(live)
+        try writer.write(old)
+        await history.reload()
+        XCTAssertEqual(history.unfinished.map(\.id), [old.id])
+    }
+
+    func testAFailedRenameWithStuckItemsCanBeUndone() {
+        var stuck = Journal(kind: .rename, entries: [RenameEntry(original: "/x/a", temporary: "/x/.t", final: "/x/b")])
+        stuck.state = .failed
+        XCTAssertFalse(history.canUndo(stuck), "nothing is at its new name")
+        stuck.completedPhase1 = [0]
+        stuck.completedPhase2 = [0]
+        XCTAssertTrue(history.canUndo(stuck))
     }
 }

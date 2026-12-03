@@ -108,7 +108,8 @@ private struct JournalDetail: View {
 
     private var undoHelp: String {
         if undone { return "This operation has already been undone." }
-        if journal.state != .done { return "Only finished operations can be undone; this one changed nothing in the end." }
+        if !canUndo { return "Nothing from this operation is at its new name, so there is nothing to undo." }
+        if journal.state == .failed { return "Moves the items left at their new names back. Shows them first." }
         return "Shows what would go back before anything moves."
     }
 

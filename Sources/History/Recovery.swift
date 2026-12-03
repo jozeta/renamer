@@ -5,14 +5,14 @@ import Foundation
 public enum Recovery {
     /// Moves every file back to its original name.
     public static func rollBack(_ start: Journal, writer: JournalWriter, mover: any Mover = SystemMover()) -> Journal {
-        var journal = start
+        var journal = reconciled(start)
         reverseCompletedMoves(&journal, mover: mover, writer: writer)
         return save(journal, writer: writer)
     }
 
     /// Completes the rename: every file ends up at its new name.
     public static func finish(_ start: Journal, writer: JournalWriter, mover: any Mover = SystemMover()) -> Journal {
-        var journal = start
+        var journal = reconciled(start)
         for phase in [1, 2] {
             for index in journal.entries.indices {
                 let entry = journal.entries[index]
@@ -32,6 +32,27 @@ public enum Recovery {
         }
         journal.state = .done
         return save(journal, writer: writer)
+    }
+
+    /// The journal with its progress corrected from the disk. A crash between a move and its progress
+    /// line leaves the progress file one move behind; each item's identity says where it really is.
+    /// Items that are nowhere to be found keep what the progress file says.
+    static func reconciled(_ start: Journal) -> Journal {
+        var journal = start
+        for (index, entry) in journal.entries.enumerated() {
+            guard let identity = entry.identity else { continue }
+            if identity.isAt(entry.temporary) {
+                journal.completedPhase1.insert(index)
+                journal.completedPhase2.remove(index)
+            } else if identity.isAt(entry.final) {
+                journal.completedPhase1.insert(index)
+                journal.completedPhase2.insert(index)
+            } else if identity.isAt(entry.original) {
+                journal.completedPhase1.remove(index)
+                journal.completedPhase2.remove(index)
+            }
+        }
+        return journal
     }
 
     /// Reverses every completed move, newest first. Moves that can't be reversed are recorded and

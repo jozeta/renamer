@@ -1,16 +1,48 @@
 import Foundation
 
+/// Which item on disk a path refers to: renaming keeps it, a different file with the same name has
+/// another one.
+public struct FileIdentity: Codable, Sendable, Hashable {
+    public let device: UInt64
+    public let inode: UInt64
+
+    public init(device: UInt64, inode: UInt64) {
+        self.device = device
+        self.inode = inode
+    }
+
+    /// The identity of what is at `path` (a final symlink is not followed), or nil when nothing is there.
+    public static func of(_ path: String) -> FileIdentity? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return FileIdentity(device: UInt64(info.st_dev), inode: UInt64(info.st_ino))
+    }
+
+    /// Whether this item is at `path` under exactly that name. On volumes that ignore case or Unicode
+    /// form, "a.txt" also finds "A.txt", so the stored name is compared scalar by scalar.
+    func isAt(_ path: String) -> Bool {
+        guard Self.of(path) == self else { return false }
+        let url = URL(fileURLWithPath: path)
+        guard let stored = try? url.resourceValues(forKeys: [.nameKey]).name else { return true }
+        return Array(stored.unicodeScalars) == Array((path as NSString).lastPathComponent.unicodeScalars)
+    }
+}
+
 /// One file in a rename: where it was, the temporary name it passes through, where it goes.
 /// Full paths, as stored on disk.
 public struct RenameEntry: Codable, Sendable, Equatable {
     public let original: String
     public let temporary: String
     public let final: String
+    /// The item being renamed, recorded before the first move. Nil in journals written before
+    /// identities were recorded; those are recovered from the progress file alone.
+    public var identity: FileIdentity?
 
-    public init(original: String, temporary: String, final: String) {
+    public init(original: String, temporary: String, final: String, identity: FileIdentity? = nil) {
         self.original = original
         self.temporary = temporary
         self.final = final
+        self.identity = identity
     }
 }
 

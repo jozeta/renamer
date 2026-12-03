@@ -59,6 +59,10 @@ public actor RenameExecutor {
     func run(_ start: Journal) -> RenameOutcome {
         var journal = start
         guard !journal.entries.isEmpty else { return .empty }
+        // Recorded before anything moves, so recovery and undo can tell this item from another with its name.
+        for index in journal.entries.indices where journal.entries[index].identity == nil {
+            journal.entries[index].identity = FileIdentity.of(journal.entries[index].original)
+        }
         do {
             try writer.write(journal)
         } catch {

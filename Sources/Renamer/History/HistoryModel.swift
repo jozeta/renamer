@@ -18,6 +18,8 @@ final class HistoryModel {
     private(set) var unreadableCount = 0
     private(set) var isWorking = false
     private var generation = 0
+    /// Journals started after this are this session's own: still running or about to finish, not interrupted.
+    private let launched = Date()
 
     init(store: HistoryStore, files: FileListModel) {
         self.store = store
@@ -33,12 +35,12 @@ final class HistoryModel {
         let current = generation
         let store = store
         let (all, problems) = await Task.detached(priority: .userInitiated) {
-            let all = store.all()
-            return (all, store.problems.count)
+            let loaded = store.load()
+            return (loaded.journals, loaded.problems.count)
         }.value
         guard current == generation else { return }
         journals = all
-        unfinished = all.filter { $0.state == .running }
+        unfinished = all.filter { $0.state == .running && $0.created < launched }
         unreadableCount = problems
     }
 
@@ -50,13 +52,18 @@ final class HistoryModel {
     }
 
     /// What undoing would do now, item by item, with the reason for any item that can't go back.
-    func undoPlan(for journal: Journal) -> [UndoItem] {
-        Undo.plan(journal)
+    /// Checked off the main thread (it looks at every item on disk).
+    func undoPlan(for journal: Journal) async -> UndoRequest {
+        let items = await Task.detached(priority: .userInitiated) { Undo.plan(journal) }.value
+        return UndoRequest(journal: journal, items: items)
     }
 
-    /// A finished operation that has not been undone yet. An undo can itself be undone (a redo).
+    /// A finished operation that has not been undone yet, or a failed one with items left at their
+    /// new names. An undo can itself be undone (a redo).
     func canUndo(_ journal: Journal) -> Bool {
-        journal.state == .done && !journal.entries.isEmpty && !isUndone(journal)
+        let movable = journal.state == .done ? !journal.entries.isEmpty
+            : journal.state == .failed && !journal.completedPhase2.isEmpty
+        return movable && !isUndone(journal)
     }
 
     func isUndone(_ journal: Journal) -> Bool {
@@ -68,12 +75,12 @@ final class HistoryModel {
         journals.first { $0.kind == .rename && canUndo($0) }
     }
 
-    /// Moves the items that can go back to their earlier names, journaled like any rename.
-    func undo(_ journal: Journal) async -> RenameOutcome {
+    /// Moves back exactly the items the user confirmed, journaled like any rename. If one of them
+    /// can't move any more, the whole undo is rolled back and reported.
+    func undo(_ request: UndoRequest) async -> RenameOutcome {
         isWorking = true
         defer { isWorking = false }
-        let items = await Task.detached(priority: .userInitiated) { Undo.plan(journal) }.value
-        let outcome = await executor.undo(items, of: journal)
+        let outcome = await executor.undo(request.items, of: request.journal)
         await apply(outcome.journal)
         return outcome
     }
@@ -119,4 +126,11 @@ enum MovedItems {
             return moved
         }.value
     }
+}
+
+/// An undo as shown to the user for confirmation.
+struct UndoRequest: Identifiable {
+    let journal: Journal
+    let items: [UndoItem]
+    var id: UUID { journal.id }
 }

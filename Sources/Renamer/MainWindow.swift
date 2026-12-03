@@ -32,7 +32,7 @@ struct MainWindow: View {
     @State private var selection: Set<URL> = []
     @State private var showInspector = false
     @State private var renamePlan: RenamerModel.Plan?
-    @State private var undoTarget: Journal?
+    @State private var undoRequest: UndoRequest?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -67,7 +67,7 @@ struct MainWindow: View {
                 switch section ?? .renamer {
                 case .renamer: renamerSection
                 case .history:
-                    HistoryView(history: history, requestUndo: { undoTarget = $0 })
+                    HistoryView(history: history, requestUndo: requestUndo)
                         .navigationTitle("History")
                 }
             }
@@ -84,9 +84,9 @@ struct MainWindow: View {
         .sheet(item: $renamePlan) { plan in
             RenameConfirmation(plan: plan, rename: { confirmRename(plan) }, cancel: { renamePlan = nil })
         }
-        .sheet(item: $undoTarget) { journal in
-            UndoConfirmation(journal: journal, items: history.undoPlan(for: journal),
-                             undo: { confirmUndo(journal) }, cancel: { undoTarget = nil })
+        .sheet(item: $undoRequest) { request in
+            UndoConfirmation(journal: request.journal, items: request.items,
+                             undo: { confirmUndo(request) }, cancel: { undoRequest = nil })
         }
     }
 
@@ -101,7 +101,7 @@ struct MainWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: .renameAllCommand)) { _ in prepareRename(selectedOnly: false) }
         .onReceive(NotificationCenter.default.publisher(for: .renameSelectedCommand)) { _ in prepareRename(selectedOnly: true) }
         .onReceive(NotificationCenter.default.publisher(for: .undoLastRenameCommand)) { _ in
-            if let last = history.lastUndoableRename { undoTarget = last }
+            if let last = history.lastUndoableRename { requestUndo(last) }
         }
         .onChange(of: OpenQueue.shared.pending, initial: true) {
             let urls = OpenQueue.shared.drain()
@@ -161,9 +161,14 @@ struct MainWindow: View {
         }
     }
 
-    private func confirmUndo(_ journal: Journal) {
-        undoTarget = nil
-        Task { report(await history.undo(journal), verb: "Moved back") }
+    /// Works out what would go back (off the main thread), then asks.
+    private func requestUndo(_ journal: Journal) {
+        Task { undoRequest = await history.undoPlan(for: journal) }
+    }
+
+    private func confirmUndo(_ request: UndoRequest) {
+        undoRequest = nil
+        Task { report(await history.undo(request), verb: "Moved back") }
     }
 
     private func report(_ outcome: RenameOutcome, verb: String) {
