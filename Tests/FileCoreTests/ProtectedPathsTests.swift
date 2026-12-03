@@ -78,6 +78,27 @@ final class ProtectedPathsTests: XCTestCase {
         XCTAssertFalse(paths.isProtected(outside))
     }
 
+    /// A batch resolves each folder once and checks names in it; the answer is the same as one by one.
+    func testCheckingANameInAResolvedFolderMatchesCheckingTheItem() throws {
+        let temp = TempDir()
+        defer { temp.remove() }
+        let guarded = temp.dir("Guarded")
+        let linked = temp.url.appendingPathComponent("Linked")
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: guarded)
+        let paths = ProtectedPaths(rules: ProtectedPaths.defaultRules() + [PathRule(path: guarded.path, kind: .deny)], home: home)
+        let items = [
+            guarded.appendingPathComponent("a.txt"), linked.appendingPathComponent("a.txt"),
+            temp.url.appendingPathComponent("free.txt"), url("/Users/test/Pictures/x.photoslibrary/inside.jpg"),
+            url("/Users/test/Library/Mobile Documents/doc.txt"), url("/Users/test/Library/prefs.plist"),
+            url("/var/folders/x.txt"), url("/Users/test/Desktop/./b/../c.txt"), url("/top.txt"),
+        ]
+        for item in items {
+            let folder = ProtectedPaths.resolvedFolder(of: item)
+            XCTAssertEqual(paths.protection(forName: item.lastPathComponent, inResolvedFolder: folder),
+                           paths.protection(for: item), item.path)
+        }
+    }
+
     func testFindsProtectedFoldersInsideAFolder() {
         let paths = ProtectedPaths(rules: [
             PathRule(path: "~/Documents/Finance/Taxes", kind: .deny),

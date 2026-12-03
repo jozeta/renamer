@@ -76,6 +76,7 @@ public enum PipelineEngine {
             return items.map { RenameProposal(item: $0, newName: $0.name, status: .error(problem)) }
         }
         let templates = parsedTemplates(steps)
+        let regexes = preparedRegexes(steps)
         let (globalIndex, folderIndex) = positions(of: items, pipeline: pipeline, context: context)
 
         return items.indices.map { index in
@@ -90,7 +91,7 @@ public enum PipelineEngine {
                 case .filename: parts.filename
                 }
                 let input = StepInput(values: TokenValues(item: item, stem: parts.stem, counter: globalIndex[index] + 1),
-                                      templates: templates, context: context,
+                                      templates: templates, regexes: regexes, context: context,
                                       numberIndex: { $0.resetPerFolder ? folderIndex[index] : globalIndex[index] })
                 let changed = run(step, on: current, input, warnings: &warnings)
                 switch step.target {
@@ -115,6 +116,7 @@ public enum PipelineEngine {
     private struct StepInput {
         let values: TokenValues
         let templates: [UUID: Template]
+        let regexes: [UUID: RegexStep.Prepared]
         let context: RenameContext
         let numberIndex: (NumberOptions) -> Int
     }
@@ -132,16 +134,28 @@ public enum PipelineEngine {
             let rendered = template.render(values, context)
             warnings += rendered.warnings
             return rendered.text
-        case let .regex(options):
-            return (try? RegexStep.replace(text, options)) ?? text
-        case let .regexExtract(options):
-            return (try? RegexStep.extract(text, options)) ?? text
+        case .regex:
+            return input.regexes[step.id]?.replace(text) ?? text
+        case .regexExtract:
+            return input.regexes[step.id]?.extract(text) ?? text
         case let .number(options):
             let number = options.text(at: numberIndex(options))
             return options.position == .prefix ? number + options.separator + text : text + options.separator + number
         default:
             return TextOperations.apply(step.kind, to: text)
         }
+    }
+
+    /// Every regex step compiled once (firstProblem has already refused any that don't compile).
+    private static func preparedRegexes(_ steps: [RenameStep]) -> [UUID: RegexStep.Prepared] {
+        var prepared: [UUID: RegexStep.Prepared] = [:]
+        for step in steps {
+            switch step.kind {
+            case let .regex(options), let .regexExtract(options): prepared[step.id] = try? RegexStep.Prepared(options)
+            default: continue
+            }
+        }
+        return prepared
     }
 
     private static func firstProblem(in enabled: [RenameStep], all: [RenameStep]) -> String? {

@@ -10,11 +10,26 @@ public struct MatchScorer: Sendable {
         self.configuration = configuration
     }
 
+    /// The two names' `NameNormalizer.copyStem`, when the caller has worked them out already.
+    public struct Stems: Sendable {
+        public let left: String
+        public let right: String
+        public init(_ left: String, _ right: String) {
+            self.left = left
+            self.right = right
+        }
+    }
+
     /// Nil when the score is below the minimum. `metadata` is asked only for files on this Mac.
     public func score(_ lhs: FileItem, _ rhs: FileItem, metadata: (URL) -> ImageMetadata?) -> PairScore? {
+        score(lhs, rhs, stems: Stems(NameNormalizer.copyStem(lhs.name), NameNormalizer.copyStem(rhs.name)), metadata: metadata)
+    }
+
+    /// The same, with the stems given: a scan works each file's out once instead of once per pair.
+    public func score(_ lhs: FileItem, _ rhs: FileItem, stems: Stems, metadata: (URL) -> ImageMetadata?) -> PairScore? {
         let config = configuration
         var evidence: [Evidence] = []
-        evidence += nameEvidence(lhs, rhs)
+        evidence += nameEvidence(lhs, rhs, stems)
 
         if lhs.size == rhs.size {
             evidence.append(Evidence(criterion: "Size", observed: "same size (\(Self.bytes(lhs.size)))", contribution: config.sameSize))
@@ -37,8 +52,8 @@ public struct MatchScorer: Sendable {
         return PairScore(first: lhs.url, second: rhs.url, score: total, evidence: evidence)
     }
 
-    private func nameEvidence(_ lhs: FileItem, _ rhs: FileItem) -> [Evidence] {
-        let left = NameNormalizer.copyStem(lhs.name), right = NameNormalizer.copyStem(rhs.name)
+    private func nameEvidence(_ lhs: FileItem, _ rhs: FileItem, _ stems: Stems) -> [Evidence] {
+        let left = stems.left, right = stems.right
         guard !left.isEmpty, !right.isEmpty else { return [] }
         if left == right {
             return [Evidence(criterion: "Name", observed: "same name apart from copy markers (“\(lhs.name)”, “\(rhs.name)”)",

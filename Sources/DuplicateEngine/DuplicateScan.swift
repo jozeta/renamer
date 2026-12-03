@@ -170,14 +170,23 @@ public struct DuplicateScan: Sendable {
             metadata[url] = value
             return value
         }
+        // Each file's stem once (regular expressions), not once per pair it is in.
+        var stems: [Int: String] = [:]
+        func stem(_ index: Int) -> String {
+            if let known = stems[index] { return known }
+            let value = NameNormalizer.copyStem(files[index].name)
+            stems[index] = value
+            return value
+        }
         var scored: [PairScore] = []
         for (index, pair) in pairs.enumerated() {
             if index % 500 == 0 { try Task.checkCancellation() }
             let first = files[pair.first], second = files[pair.second]
-            let lookup = [first.url: first, second.url: second]
-            if let score = scorer.score(first, second, metadata: { url in lookup[url].flatMap { imageMetadata(url, $0) } }) {
-                scored.append(score)
+            let pairStems = MatchScorer.Stems(stem(pair.first), stem(pair.second))
+            let score = scorer.score(first, second, stems: pairStems) { url in
+                url == first.url ? imageMetadata(url, first) : imageMetadata(url, second)
             }
+            if let score { scored.append(score) }
         }
         return scored
     }

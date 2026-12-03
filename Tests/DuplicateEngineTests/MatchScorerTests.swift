@@ -19,6 +19,16 @@ final class MatchScorerTests: XCTestCase {
         scorer.score(lhs, rhs, metadata: { metadata[$0.lastPathComponent] })
     }
 
+    /// A scan works out each file's stem once; the score must be exactly the same as without.
+    func testPrecomputedStemsGiveTheSameScore() {
+        let pairs = [("report.pdf", "Report (1).pdf"), ("holiday photo.jpg", "holiday photos.jpg"), ("IMG_0001.jpg", "IMG_0002.jpg")]
+        for (left, right) in pairs {
+            let lhs = item(left, size: 5_000, modified: day), rhs = item(right, size: 5_010, modified: day)
+            let stems = MatchScorer.Stems(NameNormalizer.copyStem(left), NameNormalizer.copyStem(right))
+            XCTAssertEqual(scorer.score(lhs, rhs, stems: stems, metadata: { _ in nil }), score(lhs, rhs), "\(left) / \(right)")
+        }
+    }
+
     func testSameNameAndSizeScoresVeryHighButNever100() throws {
         let pair = try XCTUnwrap(score(item("report.pdf", size: 5_000, modified: day),
                                        item("Report (1).pdf", size: 5_000, modified: day, folder: "/other")))

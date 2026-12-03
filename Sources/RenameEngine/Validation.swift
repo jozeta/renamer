@@ -32,27 +32,31 @@ public enum Validator {
 
         // A rejected proposal keeps its old name, which can block another proposal's target, so check
         // again until no new rejections appear. Errors are only ever added, so this ends.
+        // Each proposal's folder and keys, worked out once: building them (URL standardizing,
+        // Unicode normalization) is most of the cost on a large batch.
         var results = proposals
+        let locations = locate(proposals)
+        let folders = locations.map(\.folder)
+        let sourceKeys = proposals.indices.map { key(folders[$0], proposals[$0].item.name) }
+        let targetKeys = proposals.indices.map { key(folders[$0], proposals[$0].newName) }
         var rejectedSomething = true
         while rejectedSomething {
             rejectedSomething = false
-            let changing = results.filter { $0.status == .ok }
-            let sourceKeys = Set(changing.map { key(folder(of: $0), $0.item.name) })
-            let stayingKeys = Set(results.filter { $0.status != .ok }.map { key(folder(of: $0), $0.item.name) })
+            let changing = results.indices.filter { results[$0].status == .ok }
+            let changingSources = Set(changing.map { sourceKeys[$0] })
+            let staying = Set(results.indices.filter { results[$0].status != .ok }.map { sourceKeys[$0] })
             var targetCounts: [String: [String]] = [:]
-            for proposal in changing {
-                targetCounts[key(folder(of: proposal), proposal.newName), default: []].append(proposal.item.name)
-            }
-            let nested = nestedItems(changing)
+            for index in changing { targetCounts[targetKeys[index], default: []].append(results[index].item.name) }
+            let nested = nestedItems(changing.map { results[$0] })
 
-            for index in results.indices where results[index].status == .ok {
+            for index in changing {
                 let proposal = results[index]
-                let folder = folder(of: proposal)
-                let targetKey = key(folder, proposal.newName)
-                let taken = existingKeys(in: folder).contains(targetKey) && !sourceKeys.contains(targetKey)
-                let problem = problem(for: proposal, protected: protected, nested: nested,
+                let targetKey = targetKeys[index]
+                let taken = existingKeys(in: folders[index]).contains(targetKey) && !changingSources.contains(targetKey)
+                let rule = protectionProblem(proposal, resolvedFolder: locations[index].resolved, protected: protected)
+                let problem = problem(for: proposal, protectedBy: rule, nested: nested,
                                       sameTarget: (targetCounts[targetKey] ?? []).filter { $0 != proposal.item.name },
-                                      taken: taken || stayingKeys.contains(targetKey))
+                                      taken: taken || staying.contains(targetKey))
                 if let problem {
                     results[index].status = .error(problem)
                     rejectedSomething = true
@@ -69,11 +73,10 @@ public enum Validator {
     }
 
     /// Why one proposal can't be renamed as part of this batch, or nil when it can.
-    private static func problem(for proposal: RenameProposal, protected: ProtectedPaths,
+    private static func problem(for proposal: RenameProposal, protectedBy rule: PathRule?,
                                 nested: Set<URL>, sameTarget: [String], taken: Bool) -> String? {
-        let folder = folder(of: proposal)
         if let reason = FileOperations.invalidNameReason(proposal.newName) { return "Invalid name: \(reason)." }
-        if let rule = protectionProblem(proposal, folder: folder, protected: protected) {
+        if let rule {
             return "Protected by “\(rule.path)”."
         }
         if nested.contains(proposal.item.url) {
@@ -93,9 +96,26 @@ public enum Validator {
         proposal.item.url.deletingLastPathComponent().standardizedFileURL
     }
 
-    private static func protectionProblem(_ proposal: RenameProposal, folder: URL, protected: ProtectedPaths) -> PathRule? {
-        let target = URL(fileURLWithPath: folder.path + "/" + proposal.newName)
-        let rules = [protected.protection(for: proposal.item.url), protected.protection(for: target)].compactMap { $0 }
+    /// Each proposal's folder, standardized and with symlinks resolved (for the protection check),
+    /// worked out once per folder.
+    private static func locate(_ proposals: [RenameProposal]) -> [(folder: URL, resolved: String)] {
+        var located: [String: (folder: URL, resolved: String)] = [:]
+        return proposals.map { proposal in
+            var parent = (proposal.item.url.path as NSString).deletingLastPathComponent
+            // A bridged NSString hashes and compares through slow Unicode normalization; a native one doesn't.
+            parent.makeContiguousUTF8()
+            if let known = located[parent] { return known }
+            let location = (folder: folder(of: proposal), resolved: ProtectedPaths.resolvedFolder(of: proposal.item.url))
+            located[parent] = location
+            return location
+        }
+    }
+
+    /// The item and its new name are in the same folder, so it is resolved once for both. (A new
+    /// name with "/" in it never gets here: `invalidNameReason` refuses it first.)
+    private static func protectionProblem(_ proposal: RenameProposal, resolvedFolder: String, protected: ProtectedPaths) -> PathRule? {
+        let rules = [protected.protection(forName: proposal.item.url.lastPathComponent, inResolvedFolder: resolvedFolder),
+                     protected.protection(forName: proposal.newName, inResolvedFolder: resolvedFolder)].compactMap { $0 }
         if let denied = rules.first(where: { $0.kind == .deny }) { return denied }
         return proposal.item.isDirectory ? protected.protectedDescendant(of: proposal.item.url) : nil
     }

@@ -49,32 +49,52 @@ public enum RegexStep {
     }
 
     static func replace(_ text: String, _ options: RegexOptions) throws(RegexError) -> String {
-        let compiled = try Compiled(options)
-        let template = try compiled.template(options.replacement)
-        var matches = compiled.matches(in: text)
-        switch options.occurrence {
-        case .all: break
-        case .first: matches = Array(matches.prefix(1))
-        case .last: matches = Array(matches.suffix(1))
-        }
-        let source = text as NSString
-        var result = text as NSString
-        // Replace from the end so earlier ranges stay valid.
-        for match in matches.reversed() {
-            let replacement = template.expand(match, in: source)
-            result = result.replacingCharacters(in: match.range, with: replacement) as NSString
-        }
-        return result as String
+        try Prepared(options).replace(text)
     }
 
     /// Keeps only the first match (or the chosen group of it). No match leaves the text unchanged.
     static func extract(_ text: String, _ options: RegexOptions) throws(RegexError) -> String {
-        let compiled = try Compiled(options)
-        let group = try options.group.map { group throws(RegexError) in try compiled.groupIndex(group) } ?? 0
-        guard let match = compiled.matches(in: text).first else { return text }
-        let range = match.range(at: group)
-        guard range.location != NSNotFound else { return "" }
-        return (text as NSString).substring(with: range)
+        try Prepared(options).extract(text)
+    }
+
+    /// A step's expression, replacement and group, compiled once and used for every file.
+    struct Prepared {
+        private let options: RegexOptions
+        private let compiled: Compiled
+        private let template: RegexTemplate
+        private let group: Int
+
+        init(_ options: RegexOptions) throws(RegexError) {
+            self.options = options
+            let compiled = try Compiled(options)
+            self.compiled = compiled
+            template = try compiled.template(options.replacement)
+            group = try options.group.map { group throws(RegexError) in try compiled.groupIndex(group) } ?? 0
+        }
+
+        func replace(_ text: String) -> String {
+            var matches = compiled.matches(in: text)
+            switch options.occurrence {
+            case .all: break
+            case .first: matches = Array(matches.prefix(1))
+            case .last: matches = Array(matches.suffix(1))
+            }
+            let source = text as NSString
+            var result = text as NSString
+            // Replace from the end so earlier ranges stay valid.
+            for match in matches.reversed() {
+                let replacement = template.expand(match, in: source)
+                result = result.replacingCharacters(in: match.range, with: replacement) as NSString
+            }
+            return result as String
+        }
+
+        func extract(_ text: String) -> String {
+            guard let match = compiled.matches(in: text).first else { return text }
+            let range = match.range(at: group)
+            guard range.location != NSNotFound else { return "" }
+            return (text as NSString).substring(with: range)
+        }
     }
 
     // MARK: Compiled expression

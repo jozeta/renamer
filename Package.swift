@@ -24,5 +24,7 @@ let package = Package(
         .testTarget(name: "HistoryTests", dependencies: ["History"]),
         .testTarget(name: "DuplicateEngineTests", dependencies: ["DuplicateEngine", "FileCore"]),
         .testTarget(name: "RenamerTests", dependencies: ["Renamer"]),
+        // 100,000 generated files against the budgets in docs/performance.md; only with RENAMER_PERF=1.
+        .testTarget(name: "PerformanceTests", dependencies: ["FileCore", "RenameEngine", "DuplicateEngine"]),
     ]
 )

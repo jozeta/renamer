@@ -46,7 +46,21 @@ public struct ProtectedPaths: Sendable {
 
     /// The rule that decides this item, if any. A sealed package's contents get a synthetic deny rule.
     public func protection(for url: URL) -> PathRule? {
-        let target = Self.components(of: Self.itemPath(url))
+        protection(components: Self.components(of: Self.itemPath(url)))
+    }
+
+    /// The same as `protection(for:)` for an item called `name` in a folder resolved with
+    /// `resolvedFolder(of:)`. A batch resolves each folder once instead of once per item.
+    public func protection(forName name: String, inResolvedFolder folder: String) -> PathRule? {
+        protection(components: Self.components(of: folder == "/" ? "/" + name : folder + "/" + name))
+    }
+
+    /// The folder an item is in, with symlinks resolved: what `protection(forName:inResolvedFolder:)` takes.
+    public static func resolvedFolder(of url: URL) -> String {
+        resolvedPath((url.standardizedFileURL.path as NSString).deletingLastPathComponent)
+    }
+
+    private func protection(components target: [String]) -> PathRule? {
 
         // Contents of a sealed package: any ancestor (not the item itself) is such a package.
         for (index, component) in target.dropLast().enumerated() {
@@ -83,7 +97,7 @@ public struct ProtectedPaths: Sendable {
     static func itemPath(_ url: URL) -> String {
         let path = url.standardizedFileURL.path
         guard path != "/" else { return path }
-        let parent = resolvedPath((path as NSString).deletingLastPathComponent)
+        let parent = resolvedFolder(of: url)
         let name = (path as NSString).lastPathComponent
         return parent == "/" ? "/" + name : parent + "/" + name
     }
