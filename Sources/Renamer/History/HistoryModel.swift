@@ -54,8 +54,18 @@ final class HistoryModel {
         Undo.plan(journal)
     }
 
+    /// A finished operation that has not been undone yet. An undo can itself be undone (a redo).
     func canUndo(_ journal: Journal) -> Bool {
-        journal.state == .done && !journal.entries.isEmpty
+        journal.state == .done && !journal.entries.isEmpty && !isUndone(journal)
+    }
+
+    func isUndone(_ journal: Journal) -> Bool {
+        journals.contains { $0.undoOf == journal.id && $0.state == .done }
+    }
+
+    /// The newest rename that can still be undone (for Undo Last Rename).
+    var lastUndoableRename: Journal? {
+        journals.first { $0.kind == .rename && canUndo($0) }
     }
 
     /// Moves the items that can go back to their earlier names, journaled like any rename.

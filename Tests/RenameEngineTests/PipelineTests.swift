@@ -109,6 +109,13 @@ final class PipelineTests: XCTestCase {
         }
     }
 
+    func testRegexStepWithoutAPatternYetChangesNothing() throws {
+        // A step just added, before anything is typed, must not turn every row into an error.
+        let pipeline = Pipeline(steps: [step(.regex(RegexOptions(pattern: ""))), step(.regexExtract(RegexOptions(pattern: "")))])
+        let proposals = PipelineEngine.apply(pipeline, to: try items(["a.txt"]), context: context)
+        XCTAssertEqual(proposals.map(\.status), [.unchanged])
+    }
+
     func testUnchangedAndOutputOrder() throws {
         let files = try items(["b.txt", "a.txt"])
         let proposals = PipelineEngine.apply(Pipeline(steps: [step(.replace(find: "a", with: "c", occurrence: .all, caseSensitive: true))]),

@@ -47,11 +47,21 @@ public struct RenameProposal: Sendable, Identifiable, Equatable {
     public var isChange: Bool { status == .ok }
 }
 
+public extension RenameStep {
+    /// Added but not filled in yet (a regex without a pattern): skipped instead of failing every row.
+    var isIncomplete: Bool {
+        switch kind {
+        case let .regex(options), let .regexExtract(options): options.pattern.isEmpty
+        default: false
+        }
+    }
+}
+
 public enum PipelineEngine {
     /// Runs the pipeline over the items. Pure apart from reading image metadata through the context.
     /// The result has one proposal per item, in the input order.
     public static func apply(_ pipeline: Pipeline, to items: [FileItem], context: RenameContext) -> [RenameProposal] {
-        let steps = pipeline.steps.filter(\.isEnabled)
+        let steps = pipeline.steps.filter { $0.isEnabled && !$0.isIncomplete }
 
         // A step that can't run (bad regex, bad template) stops the whole preview with its message.
         if let problem = firstProblem(in: steps, all: pipeline.steps) {

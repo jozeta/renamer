@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import FileCore
+import RenameEngine
 
 struct SettingsView: View {
     @Bindable var settings: AppSettings
@@ -9,6 +10,8 @@ struct SettingsView: View {
         TabView {
             ScanningSettings(settings: settings)
                 .tabItem { Label("Scanning", systemImage: "folder.badge.gearshape") }
+            RenamerSettings(settings: settings)
+                .tabItem { Label("Renamer", systemImage: "character.cursor.ibeam") }
             SafetySettings(settings: settings)
                 .tabItem { Label("Safety", systemImage: "lock.shield") }
         }
@@ -52,6 +55,81 @@ private struct ScanningSettings: View {
             LGSettingsResetRow(action: settings.resetToDefaults)
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct RenamerSettings: View {
+    @Bindable var settings: AppSettings
+    @State private var dateFormat = ""
+
+    private var dateFormatValid: Bool { AppSettings.isValidDateFormat(dateFormat) }
+
+    var body: some View {
+        Form {
+            LGSettingsSection("New names") {
+                LGSettingsRow("Number digits", description: "For numbering and {counter} when a step doesn't set its own.") {
+                    Stepper("\(settings.numberPadding) (\(String(repeating: "0", count: settings.numberPadding - 1))1)",
+                            value: $settings.numberPadding, in: 1...10)
+                        .monospacedDigit()
+                }
+                LGSettingsRow("Date format", description: "For {created}, {modified}, {date} and {exif.date} without a format. "
+                              + "Unicode patterns: yyyy year, MM month, dd day, HH hour. No “/” or “:”.") {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        TextField("Date format", text: $dateFormat)
+                            .labelsHidden()
+                            .frame(width: 160)
+                            .font(.body.monospaced())
+                            .onSubmit(applyDateFormat)
+                            .onChange(of: dateFormat) { applyDateFormat() }
+                        if dateFormatValid {
+                            Text("Today: \(sample)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("Not usable in a filename").font(.caption).foregroundStyle(.red)
+                        }
+                    }
+                }
+                LGSettingsRow("Number in order of", description: "The order for a new pipeline; each pipeline can change it.") {
+                    Picker("Number in order of", selection: $settings.defaultSort) {
+                        Text("Name (2 before 10)").tag(SortKey.naturalName)
+                        Text("Name (exact)").tag(SortKey.name)
+                        Text("Created").tag(SortKey.created)
+                        Text("Modified").tag(SortKey.modified)
+                        Text("Size").tag(SortKey.size)
+                        Text("Date taken (EXIF)").tag(SortKey.exifDate)
+                        Text("Order added").tag(SortKey.added)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+            LGSettingsSection("History", footer: "Unfinished operations are always kept, so they can be recovered.") {
+                LGSettingsRow("Keep history for", description: "Older finished operations are removed when renamer starts.") {
+                    Stepper("\(settings.historyRetentionDays) days", value: $settings.historyRetentionDays, in: 1...3_650)
+                        .monospacedDigit()
+                }
+            }
+            LGSettingsResetRow(action: {
+                settings.resetToDefaults()
+                dateFormat = settings.dateFormat
+            })
+        }
+        .formStyle(.grouped)
+        .onAppear { dateFormat = settings.dateFormat }
+    }
+
+    /// Today's date in the format, as a rename would write it.
+    private var sample: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = dateFormat
+        return formatter.string(from: Date())
+    }
+
+    /// Only a usable format is saved; the field keeps what you type so you can fix it.
+    private func applyDateFormat() {
+        if dateFormatValid { settings.dateFormat = dateFormat }
     }
 }
 

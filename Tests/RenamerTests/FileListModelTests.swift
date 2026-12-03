@@ -109,13 +109,13 @@ final class FileListModelTests: XCTestCase {
         model.add([folder], options: ScanOptions())
         await waitUntilIdle(model)
         let order = model.items.map(\.name)
-        let a = folder.appendingPathComponent("a.txt")
-        let b = folder.appendingPathComponent("b.txt")
+        let urlA = folder.appendingPathComponent("a.txt")
+        let urlB = folder.appendingPathComponent("b.txt")
         let before = model.revision
         // Pretend a and b swapped names: each old URL now holds the other file.
         let itemA = try XCTUnwrap(model.items.first { $0.name == "a.txt" })
         let itemB = try XCTUnwrap(model.items.first { $0.name == "b.txt" })
-        model.replace([itemA.url.path: try FileItem.load(b), itemB.url.path: try FileItem.load(a)])
+        model.replace([itemA.url.path: try FileItem.load(urlB), itemB.url.path: try FileItem.load(urlA)])
         XCTAssertEqual(model.items.count, 3)
         XCTAssertEqual(Set(model.items.map(\.name)), ["a.txt", "b.txt", "c.txt"])
         XCTAssertEqual(model.items.map(\.name).firstIndex(of: "c.txt"), order.firstIndex(of: "c.txt"))

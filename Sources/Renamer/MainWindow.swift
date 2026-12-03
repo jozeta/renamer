@@ -1,67 +1,211 @@
 import SwiftUI
 import FileCore
+import RenameEngine
+import History
 
-/// Sections in the sidebar. Only sections that work are listed; Duplicates and History arrive later.
+/// Sections in the sidebar. Only sections that work are listed; Duplicates arrives later.
 enum AppSection: String, CaseIterable, Identifiable {
-    case renamer
+    case renamer, history
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .renamer: "Renamer"
+        case .history: "History"
         }
     }
     var symbol: String {
         switch self {
         case .renamer: "character.cursor.ibeam"
+        case .history: "clock.arrow.circlepath"
         }
     }
 }
 
 struct MainWindow: View {
     let settings: AppSettings
-    @State private var model = FileListModel()
+    @State private var files: FileListModel
+    @State private var history: HistoryModel
+    @State private var renamer: RenamerModel
+    @State private var toasts = LGToastCenter()
     @State private var section: AppSection? = .renamer
     @State private var selection: Set<URL> = []
     @State private var showInspector = false
+    @State private var renamePlan: RenamerModel.Plan?
+    @State private var undoTarget: Journal?
+
+    init(settings: AppSettings) {
+        self.settings = settings
+        let files = FileListModel()
+        let history = HistoryModel(store: HistoryStore(), files: files)
+        _files = State(initialValue: files)
+        _history = State(initialValue: history)
+        _renamer = State(initialValue: RenamerModel(files: files, settings: settings, history: history))
+    }
 
     private var selectedItem: FileItem? {
         guard selection.count == 1, let id = selection.first else { return nil }
-        return model.items.first { $0.id == id }
+        return files.items.first { $0.id == id }
     }
 
     var body: some View {
+        handlingEvents(presentingSheets(layout))
+    }
+
+    private var layout: some View {
         NavigationSplitView {
             List(AppSection.allCases, selection: $section) { section in
                 Label(section.title, systemImage: section.symbol).tag(section)
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
         } detail: {
-            FileListView(model: model, settings: settings, selection: $selection)
-                .navigationTitle("Renamer")
-                .inspector(isPresented: $showInspector) {
-                    FileInspector(item: selectedItem, selectionCount: selection.count, settings: settings)
-                        .inspectorColumnWidth(min: 240, ideal: 280, max: 400)
+            VStack(spacing: 0) {
+                if let interrupted = history.unfinished.first {
+                    RecoveryBanner(journal: interrupted, history: history, toasts: toasts)
+                    Divider()
                 }
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { showInspector.toggle() } label: {
-                            Label("Inspector", systemImage: "sidebar.trailing")
-                        }
-                        .help("Show or hide file details (⌥⌘I)")
-                    }
+                switch section ?? .renamer {
+                case .renamer: renamerSection
+                case .history:
+                    HistoryView(history: history, requestUndo: { undoTarget = $0 })
+                        .navigationTitle("History")
                 }
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            StatusBar(model: model, selectionCount: selection.count)
+            StatusBar(model: files, selectionCount: selection.count)
         }
+        .lgToasts(toasts)
         .frame(minWidth: 900, minHeight: 560)
+    }
+
+    private func presentingSheets(_ content: some View) -> some View {
+        content
+        .sheet(item: $renamePlan) { plan in
+            RenameConfirmation(plan: plan, rename: { confirmRename(plan) }, cancel: { renamePlan = nil })
+        }
+        .sheet(item: $undoTarget) { journal in
+            UndoConfirmation(journal: journal, items: history.undoPlan(for: journal),
+                             undo: { confirmUndo(journal) }, cancel: { undoTarget = nil })
+        }
+    }
+
+    private func handlingEvents(_ content: some View) -> some View {
+        content
+        .task {
+            await history.prune(olderThan: settings.historyRetentionDays)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .toggleInspectorCommand)) { _ in
             showInspector.toggle()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .renameAllCommand)) { _ in prepareRename(selectedOnly: false) }
+        .onReceive(NotificationCenter.default.publisher(for: .renameSelectedCommand)) { _ in prepareRename(selectedOnly: true) }
+        .onReceive(NotificationCenter.default.publisher(for: .undoLastRenameCommand)) { _ in
+            if let last = history.lastUndoableRename { undoTarget = last }
+        }
         .onChange(of: OpenQueue.shared.pending, initial: true) {
             let urls = OpenQueue.shared.drain()
-            if !urls.isEmpty { model.add(urls, options: settings.scanOptions) }
+            if !urls.isEmpty { files.add(urls, options: settings.scanOptions) }
         }
+        .onChange(of: files.revision) { renamer.inputsChanged() }
+        .onChange(of: settings.renameInputs) { renamer.inputsChanged() }
+    }
+
+    private var renamerSection: some View {
+        FillingSplitView {
+            PipelineEditor(model: renamer, settings: settings)
+                .frame(minWidth: 280, idealWidth: 330, maxWidth: 480, maxHeight: .infinity)
+            FileListView(model: files, renamer: renamer, settings: settings, selection: $selection)
+                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle("Renamer")
+        .inspector(isPresented: $showInspector) {
+            FileInspector(item: selectedItem, selectionCount: selection.count, settings: settings)
+                .inspectorColumnWidth(min: 240, ideal: 280, max: 400)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button { prepareRename(selectedOnly: true) } label: {
+                    Label("Rename Selected…", systemImage: "checkmark.circle")
+                }
+                .disabled(selection.isEmpty || !renamer.canRename)
+                .help(selection.isEmpty ? "Select rows to rename only those (⇧⌘R)" : "Rename the selected rows (⇧⌘R)")
+                Button { prepareRename(selectedOnly: false) } label: {
+                    Label("Rename All…", systemImage: "pencil")
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!renamer.canRename)
+                .help(renamer.canRename ? "Rename every changed row (⌘R)"
+                      : "Nothing to rename: add files and steps that change their names.")
+                Button { showInspector.toggle() } label: {
+                    Label("Inspector", systemImage: "sidebar.trailing")
+                }
+                .help("Show or hide file details (⌥⌘I)")
+            }
+        }
+    }
+
+    private func prepareRename(selectedOnly: Bool) {
+        guard section == .renamer, renamer.canRename, !(selectedOnly && selection.isEmpty) else { return }
+        let chosen = selectedOnly ? selection : nil
+        Task { renamePlan = await renamer.plan(selectedOnly: chosen) }
+    }
+
+    private func confirmRename(_ plan: RenamerModel.Plan) {
+        renamePlan = nil
+        Task {
+            let outcome = await renamer.rename(plan)
+            selection = []
+            report(outcome, verb: "Renamed")
+        }
+    }
+
+    private func confirmUndo(_ journal: Journal) {
+        undoTarget = nil
+        Task { report(await history.undo(journal), verb: "Moved back") }
+    }
+
+    private func report(_ outcome: RenameOutcome, verb: String) {
+        switch outcome.journal.state {
+        case .done:
+            let count = outcome.renamed == 1 ? "1 item" : "\(outcome.renamed) items"
+            toasts.show("\(verb) \(count)", type: .ok,
+                        description: outcome.journal.kind == .rename ? "Undo with ⌥⌘Z or in History." : nil)
+        case .rolledBack:
+            toasts.show("Nothing was renamed", type: .bad,
+                        description: (outcome.failures.first.map { "\($0.message) " } ?? "") + "Every item is back at its old name.",
+                        duration: 8)
+        case .failed:
+            toasts.show("Some items could not be put back", type: .bad,
+                        description: "See History for where they are now.", duration: 0)
+        case .running:
+            break
+        }
+    }
+}
+
+/// An `HSplitView` exactly the size of the space it is given. On its own, HSplitView (AppKit underneath)
+/// takes its content's ideal height, so an empty state shrinks it and a flexible pane makes it taller
+/// than the window, pushing the content off screen.
+struct FillingSplitView<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            HSplitView { content }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+}
+
+extension RenamerModel.Plan: Identifiable {
+    var id: [URL] { changes.map(\.id) + skipped.map(\.id) }
+}
+
+extension AppSettings {
+    /// The settings that change the preview.
+    var renameInputs: [String] {
+        [extensionPolicy.rawValue, String(numberPadding), dateFormat, String(protectedRules.hashValue)]
     }
 }

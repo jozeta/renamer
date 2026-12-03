@@ -1,0 +1,216 @@
+import SwiftUI
+import AppKit
+import History
+
+/// Every operation, newest first, with what changed and an Undo that previews first.
+struct HistoryView: View {
+    let history: HistoryModel
+    let requestUndo: (Journal) -> Void
+    @State private var selection: UUID?
+
+    private var selected: Journal? { history.journals.first { $0.id == selection } }
+
+    var body: some View {
+        Group {
+            if history.journals.isEmpty {
+                LGStateView(.empty, title: "No operations yet",
+                            message: "Renames and undos are listed here, so you can see what changed and undo it.")
+            } else {
+                FillingSplitView {
+                    List(history.journals, selection: $selection) { journal in
+                        JournalRow(journal: journal, undone: history.isUndone(journal)).tag(journal.id)
+                    }
+                    .frame(minWidth: 240, idealWidth: 300, maxWidth: 420, maxHeight: .infinity)
+                    detail.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom) {
+            if history.unreadableCount > 0 {
+                Label("\(history.unreadableCount) history file(s) could not be read and are not shown.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.secondary).padding(8)
+            }
+        }
+        .task { await history.reload() }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let journal = selected {
+            JournalDetail(journal: journal, canUndo: history.canUndo(journal), undone: history.isUndone(journal),
+                          busy: history.isWorking, undo: { requestUndo(journal) })
+        } else {
+            LGStateView(.empty, title: "Select an operation", message: "Its files and what happened to them are shown here.")
+        }
+    }
+}
+
+extension Journal {
+    var title: String {
+        switch kind {
+        case .rename: entries.count == 1 ? "Renamed 1 item" : "Renamed \(entries.count) items"
+        case .undo: entries.count == 1 ? "Undo: moved 1 item back" : "Undo: moved \(entries.count) items back"
+        }
+    }
+
+    var stateChip: (String, LGChip.Status) {
+        switch state {
+        case .done: ("Done", .ok)
+        case .rolledBack: ("Rolled back", .warn)
+        case .failed: ("Needs attention", .bad)
+        case .running: ("Interrupted", .bad)
+        }
+    }
+}
+
+private struct JournalRow: View {
+    let journal: Journal
+    let undone: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(journal.title).fontWeight(.medium)
+                Spacer()
+                let chip = undone ? ("Undone", LGChip.Status.neutral) : journal.stateChip
+                LGChip(chip.0, status: chip.1)
+            }
+            Text(journal.created, format: .dateTime.year().month().day().hour().minute().second())
+                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct JournalDetail: View {
+    let journal: Journal
+    let canUndo: Bool
+    let undone: Bool
+    let busy: Bool
+    let undo: () -> Void
+
+    private struct Row: Identifiable {
+        let id: Int
+        let old: String
+        let new: String
+        let folder: String
+    }
+
+    private var rows: [Row] {
+        journal.entries.enumerated().map { index, entry in
+            Row(id: index, old: (entry.original as NSString).lastPathComponent,
+                new: (entry.final as NSString).lastPathComponent,
+                folder: (entry.original as NSString).deletingLastPathComponent)
+        }
+    }
+
+    private var undoHelp: String {
+        if undone { return "This operation has already been undone." }
+        if journal.state != .done { return "Only finished operations can be undone; this one changed nothing in the end." }
+        return "Shows what would go back before anything moves."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(journal.title).font(.title3.bold())
+                    Text(journal.created.formatted(date: .complete, time: .standard)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Undo…", action: undo)
+                    .disabled(!canUndo || busy)
+                    .help(undoHelp)
+            }
+            if !journal.failures.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(journal.failures.enumerated()), id: \.offset) { _, failure in
+                        Label {
+                            Text("\((failure.path as NSString).lastPathComponent): \(failure.message)")
+                        } icon: {
+                            Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+                        }
+                        .help(failure.path)
+                    }
+                }
+                .padding(8)
+                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+            }
+            Table(rows) {
+                TableColumn("Old Name") { Text($0.old).lineLimit(1).truncationMode(.middle) }
+                TableColumn("New Name") { Text($0.new).lineLimit(1).truncationMode(.middle) }
+                TableColumn("Folder") { row in
+                    Text(row.folder).lineLimit(1).truncationMode(.head).foregroundStyle(.secondary).help(row.folder)
+                }
+            }
+        }
+        .padding(12)
+    }
+}
+
+/// Shown at the top of the window when the app stopped in the middle of a rename.
+struct RecoveryBanner: View {
+    let journal: Journal
+    let history: HistoryModel
+    let toasts: LGToastCenter
+    @State private var showDetails = false
+
+    private var moved: Int { journal.completedPhase1.union(journal.completedPhase2).count }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title2).foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("A rename was interrupted").font(.headline)
+                Text("renamer stopped while renaming \(journal.entries.count) items; \(moved) are not at their old name. "
+                     + "Roll back puts every item back as it was.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            Button("Show Details") { showDetails = true }
+                .popover(isPresented: $showDetails) { details }
+            Button("Finish") { run(finish: true) }
+                .help("Complete the rename: every item gets its new name.")
+            Button("Roll Back") { run(finish: false) }
+                .buttonStyle(.borderedProminent)
+                .help("Recommended: every item goes back to its old name.")
+        }
+        .disabled(history.isWorking)
+        .padding(12)
+        .background(Color.orange.opacity(0.12))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Where each item is now").font(.headline)
+            List(Array(journal.entries.enumerated()), id: \.offset) { index, entry in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text((journal.currentPath(of: index) as NSString).lastPathComponent).lineLimit(1)
+                    Text("was \((entry.original as NSString).lastPathComponent), to be \((entry.final as NSString).lastPathComponent)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(width: 420, height: 260)
+        }
+        .padding(12)
+    }
+
+    private func run(finish: Bool) {
+        Task {
+            let result = finish ? await history.finish(journal) : await history.rollBack(journal)
+            switch result.state {
+            case .done: toasts.show("The interrupted rename is finished", type: .ok)
+            case .rolledBack: toasts.show("Every item is back at its old name", type: .ok)
+            default:
+                toasts.show("Some items could not be put right", type: .bad,
+                            description: "See History for the list.", duration: 0)
+            }
+        }
+    }
+}

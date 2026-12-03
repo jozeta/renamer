@@ -36,8 +36,8 @@ public enum RegexError: Error, Equatable, Sendable {
 
 /// Regex replace and extract. Replacements are expanded here (not by NSRegularExpression's template
 /// syntax) so `$1`, `${name}`, `\$` and `\\` behave the same everywhere and can be validated up front.
-enum RegexStep {
-    static func validate(_ options: RegexOptions) -> RegexError? {
+public enum RegexStep {
+    public static func validate(_ options: RegexOptions) -> RegexError? {
         do throws(RegexError) {
             let compiled = try Compiled(options)
             _ = try compiled.template(options.replacement)

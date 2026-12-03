@@ -34,7 +34,11 @@ final class RenamerModel {
         }
     }
 
-    private(set) var proposals: [RenameProposal] = []
+    private(set) var proposals: [RenameProposal] = [] {
+        didSet { proposalByID = Dictionary(proposals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
+    }
+    /// The preview row for each listed item.
+    private(set) var proposalByID: [URL: RenameProposal] = [:]
     private(set) var counts = Counts()
     private(set) var isComputing = false
     private(set) var isRenaming = false
@@ -90,9 +94,13 @@ final class RenamerModel {
 
     /// Renames the changeable rows (all, or the selected ones) and updates the list and the history.
     func rename(selectedOnly selection: Set<URL>?) async -> RenameOutcome {
+        await rename(await plan(selectedOnly: selection))
+    }
+
+    /// Renames exactly the changes the user confirmed, nothing that appeared since.
+    func rename(_ plan: Plan) async -> RenameOutcome {
         isRenaming = true
         defer { isRenaming = false }
-        let plan = await plan(selectedOnly: selection)
         let outcome = await history.executor.execute(plan.changes)
         metadata.forget(plan.changes.map(\.item.url))
         await history.apply(outcome.journal)

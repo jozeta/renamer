@@ -85,8 +85,8 @@ final class RenamerModelTests: XCTestCase {
     func testRenameSelectedOnlyLeavesTheRest() async {
         await make(["a.txt", "b.txt"])
         renamer.pipeline = Pipeline(steps: [step(.changeCase(.upper))])
-        let a = folder.appendingPathComponent("a.txt")
-        _ = await renamer.rename(selectedOnly: [files.items.first { $0.name == "a.txt" }?.id ?? a])
+        let onlyA = Set(files.items.filter { $0.name == "a.txt" }.map(\.id))
+        _ = await renamer.rename(selectedOnly: onlyA)
         XCTAssertEqual(listing(), ["A.txt", "b.txt"])
     }
 
@@ -113,7 +113,13 @@ final class RenamerModelTests: XCTestCase {
         _ = await renamer.rename(selectedOnly: nil)
         XCTAssertEqual(history.journals.count, 1)
         let journal = history.journals[0]
+        XCTAssertTrue(history.canUndo(journal))
+        XCTAssertEqual(history.lastUndoableRename?.id, journal.id)
         XCTAssertEqual(history.undoPlan(for: journal).count, 2)
+        defer {
+            XCTAssertFalse(history.canUndo(journal), "an operation is undone once")
+            XCTAssertNil(history.lastUndoableRename)
+        }
         let undone = await history.undo(journal)
         XCTAssertEqual(undone.renamed, 2)
         XCTAssertEqual(listing(), ["a.txt", "b.txt"])

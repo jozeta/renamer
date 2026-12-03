@@ -33,6 +33,15 @@ struct RenamerApp: App {
                 }
                 .keyboardShortcut("i", modifiers: [.command, .option])
             }
+            CommandMenu("Rename") {
+                Button("Rename All…") { NotificationCenter.default.post(name: .renameAllCommand, object: nil) }
+                    .keyboardShortcut("r")
+                Button("Rename Selected…") { NotificationCenter.default.post(name: .renameSelectedCommand, object: nil) }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                Divider()
+                Button("Undo Last Rename…") { NotificationCenter.default.post(name: .undoLastRenameCommand, object: nil) }
+                    .keyboardShortcut("z", modifiers: [.command, .option])
+            }
         }
 
         Settings {
@@ -41,8 +50,9 @@ struct RenamerApp: App {
 
         Window("About renamer", id: "about") {
             LGAboutView(appName: "renamer", version: AppVersion.current, whatsNew: [
-                "Add files and folders by dropping them or with ⌘O, and see their details.",
-                "Protected folders keep system and app files out of reach.",
+                "Build new names from steps: replace, regex, case, numbering, dates, EXIF and templates.",
+                "A live preview shows every change and every collision before anything moves.",
+                "Renames are journaled and can be undone in History, even after a crash.",
             ])
             .padding(LadaGlass.Spacing.l)
             .frame(width: 380)
