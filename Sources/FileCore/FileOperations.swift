@@ -5,6 +5,7 @@ public enum FileOperationError: Error, Equatable, Sendable {
     case targetExists(URL)
     case sourceMissing(URL)
     case invalidName(String)
+    case trashUnavailable(URL)
     case system(String)
 
     /// A sentence for the UI.
@@ -14,6 +15,7 @@ public enum FileOperationError: Error, Equatable, Sendable {
         case .targetExists(let url): "“\(url.lastPathComponent)” already exists in this folder."
         case .sourceMissing(let url): "“\(url.lastPathComponent)” no longer exists."
         case .invalidName(let reason): "Invalid name: \(reason)."
+        case .trashUnavailable(let url): "“\(url.lastPathComponent)” can't be moved to the Trash on this volume. Nothing was deleted."
         case .system(let message): message
         }
     }
@@ -70,6 +72,65 @@ public actor FileOperations {
 
         if let error = Self.move(sourcePath, to: targetPath) { return .failure(error) }
         return .success(target)
+    }
+
+    // MARK: Trash
+
+    /// Moves an item to the Trash and returns where it is now. Never deletes it instead: a volume
+    /// without a Trash is reported as `.trashUnavailable`.
+    public func trash(_ url: URL) -> Result<URL, FileOperationError> {
+        let source = url.standardizedFileURL
+        if let rule = denial(for: source) { return .failure(.protected(rule)) }
+        guard Self.identity(source.path) != nil else { return .failure(.sourceMissing(source)) }
+        do {
+            var location: NSURL?
+            try FileManager.default.trashItem(at: source, resultingItemURL: &location)
+            guard let location = location as URL? else { return .failure(.system("The Trash didn't say where the item went.")) }
+            return .success(location)
+        } catch let error as CocoaError where error.code == .featureUnsupported {
+            return .failure(.trashUnavailable(source))
+        } catch {
+            if Self.identity(source.path) == nil { return .failure(.sourceMissing(source)) }
+            return .failure(.system(error.localizedDescription))
+        }
+    }
+
+    /// Moves a trashed item back. Never replaces anything at the original path.
+    public func restore(_ trashed: URL, to original: URL) -> Result<Void, FileOperationError> {
+        restore(trashed, toPath: original.standardizedFileURL.path)
+    }
+
+    /// As `restore(_:to:)`, with the original path as stored (a `URL` would decompose an NFC name).
+    public func restore(_ trashed: URL, toPath original: String) -> Result<Void, FileOperationError> {
+        let target = URL(fileURLWithPath: original)
+        if let rule = denial(for: target) { return .failure(.protected(rule)) }
+        let source = trashed.standardizedFileURL
+        guard Self.identity(source.path) != nil else { return .failure(.sourceMissing(source)) }
+        if Self.identity(original) != nil { return .failure(.targetExists(target)) }
+        if let error = Self.move(source.path, to: original) {
+            if case .sourceMissing = error { return .failure(.sourceMissing(source)) }
+            return .failure(error)
+        }
+        return .success(())
+    }
+
+    /// Deletes an item for good. Only for the separate, confirmed permanent-delete action.
+    public func deletePermanently(_ url: URL) -> Result<Void, FileOperationError> {
+        let source = url.standardizedFileURL
+        if let rule = denial(for: source) { return .failure(.protected(rule)) }
+        guard Self.identity(source.path) != nil else { return .failure(.sourceMissing(source)) }
+        do {
+            try FileManager.default.removeItem(at: source)
+            return .success(())
+        } catch {
+            return .failure(.system(error.localizedDescription))
+        }
+    }
+
+    /// The rule that forbids changing this item: a deny rule on it, or a protected item inside it.
+    private func denial(for url: URL) -> PathRule? {
+        if let rule = protected.protection(for: url), rule.kind == .deny { return rule }
+        return protected.protectedDescendant(of: url)
     }
 
     // MARK: Helpers
