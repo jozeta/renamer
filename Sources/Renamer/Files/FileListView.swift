@@ -276,9 +276,18 @@ private struct NewNameCell: View {
         if let proposal {
             switch proposal.status {
             case .ok:
-                Text(NameHighlight.new(NameDiff.between(item.name, proposal.newName)))
-                    .lineLimit(1).truncationMode(.middle)
-                    .help(proposal.newName)
+                HStack(spacing: 4) {
+                    Text(NameHighlight.new(NameDiff.between(item.name, proposal.newName)))
+                        .lineLimit(1).truncationMode(.middle)
+                    if let added = proposal.distinguisher {
+                        Image(systemName: "number.circle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Added “\(added)” so the name doesn't collide")
+                    }
+                }
+                .help(proposal.distinguisher.map {
+                    "\(proposal.newName)\nAnother file gets the same name, or it is already taken, so “\($0)” was added."
+                } ?? proposal.newName)
             case .unchanged:
                 Text(proposal.newName).lineLimit(1).truncationMode(.middle).foregroundStyle(.tertiary)
                     .accessibilityLabel("\(proposal.newName), unchanged")

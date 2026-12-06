@@ -116,6 +116,20 @@ final class RenamerModelTests: XCTestCase {
         XCTAssertEqual(listing(), ["A.txt", "b.txt"])
     }
 
+    func testCollisionFixesAreShownAndWorkedOutAgainForSelectedRows() async {
+        await make(["a.txt", "b.txt", "c.txt"])
+        renamer.pipeline = Pipeline(steps: [step(.template("x"))], collisions: .parenthesised)
+        await renamer.settle()
+        XCTAssertEqual(renamer.proposals.map(\.newName).sorted(), ["x (2).txt", "x (3).txt", "x.txt"])
+        XCTAssertEqual(renamer.counts.errors, 0)
+        // Only "c.txt" is renamed: alone it can take "x.txt".
+        let onlyC = Set(files.items.filter { $0.name == "c.txt" }.map(\.id))
+        let plan = await renamer.plan(selectedOnly: onlyC)
+        XCTAssertEqual(plan.changes.map(\.newName), ["x.txt"])
+        _ = await renamer.rename(plan)
+        XCTAssertEqual(listing(), ["a.txt", "b.txt", "x.txt"])
+    }
+
     func testSelectedSwapPartnerLeftOutIsAnError() async {
         await make(["a.txt", "b.txt"])
         renamer.pipeline = Pipeline(steps: [step(.template("{counter:0}"))])

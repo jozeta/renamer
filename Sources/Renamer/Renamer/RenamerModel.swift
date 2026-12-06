@@ -104,8 +104,9 @@ final class RenamerModel {
                 : RenameProposal(item: proposal.item, newName: proposal.item.name, status: .unchanged)
         }
         let protected = settings.protectedPaths
+        let collisions = pipeline.collisions
         let validated = await Task.detached(priority: .userInitiated) {
-            Validator.validate(subset, protected: protected)
+            Validator.validate(subset, protected: protected, collisions: collisions)
         }.value.filter { selection.contains($0.id) }
         return Plan(changes: validated.filter { $0.status == .ok },
                     skipped: validated.filter { if case .error = $0.status { true } else { false } })
@@ -168,7 +169,7 @@ final class RenamerModel {
                 defer { gauge.leave() }
                 let raw = PipelineEngine.apply(inputs.pipeline, to: inputs.items, context: inputs.context)
                 if Task.isCancelled { return (raw, raw) }
-                return (raw, Validator.validate(raw, protected: inputs.protected))
+                return (raw, Validator.validate(raw, protected: inputs.protected, collisions: inputs.pipeline.collisions))
             }
             computing = work
             let (raw, validated) = await work.value

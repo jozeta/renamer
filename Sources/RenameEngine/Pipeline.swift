@@ -15,6 +15,8 @@ public struct Pipeline: Codable, Sendable, Equatable {
     public var steps: [RenameStep]
     public var sort: SortKey
     public var ascending: Bool
+    /// What happens when new names collide.
+    public var collisions: CollisionPolicy = .report
 
     /// Steps are looked up by id, so a repeated id (from edited or damaged settings) gets a new one; the
     /// first keeps its own.
@@ -27,15 +29,27 @@ public struct Pipeline: Codable, Sendable, Equatable {
         return unique
     }
 
-    public init(steps: [RenameStep] = [], sort: SortKey = .naturalName, ascending: Bool = true) {
+    public init(steps: [RenameStep] = [], sort: SortKey = .naturalName, ascending: Bool = true,
+                collisions: CollisionPolicy = .report) {
         self.steps = steps
         self.sort = sort
         self.ascending = ascending
+        self.collisions = collisions
+    }
+
+    /// Keys missing from pipelines saved by an earlier version keep their defaults.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        steps = try container.decode([RenameStep].self, forKey: .steps)
+        sort = try container.decode(.sort, or: SortKey.naturalName)
+        ascending = try container.decode(.ascending, or: true)
+        collisions = try container.decode(.collisions, or: CollisionPolicy.report)
     }
 
     /// The same steps in the same order and the same numbering order, whatever the steps' ids.
     public func hasSameSteps(as other: Pipeline) -> Bool {
-        sort == other.sort && ascending == other.ascending && steps.count == other.steps.count
+        sort == other.sort && ascending == other.ascending && collisions == other.collisions
+            && steps.count == other.steps.count
             && zip(steps, other.steps).allSatisfy { lhs, rhs in
                 lhs.kind == rhs.kind && lhs.target == rhs.target && lhs.isEnabled == rhs.isEnabled
                     && lhs.condition == rhs.condition
@@ -56,12 +70,16 @@ public struct RenameProposal: Sendable, Identifiable, Equatable {
     public let newName: String
     public var status: RenameStatus
     public var warnings: [String]
+    /// Text added to the pipeline's name so it doesn't collide (" (2)"), when the policy adds one.
+    public var distinguisher: String?
 
-    public init(item: FileItem, newName: String, status: RenameStatus, warnings: [String] = []) {
+    public init(item: FileItem, newName: String, status: RenameStatus, warnings: [String] = [],
+                distinguisher: String? = nil) {
         self.item = item
         self.newName = newName
         self.status = status
         self.warnings = warnings
+        self.distinguisher = distinguisher
     }
 
     public var isChange: Bool { status == .ok }
