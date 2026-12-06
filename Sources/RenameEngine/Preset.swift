@@ -117,6 +117,15 @@ public enum PresetCodec {
         }
     }
 
+    private static func problem(with value: InsertValue) -> String? {
+        switch value {
+        case let .date(_, format): Template.dateFormatProblem(format)
+        case let .folders(levels, _): StepLimits.folderLevels.contains(levels) ? nil : "the number of folders is out of range."
+        case let .random(_, length): StepLimits.randomLength.contains(length) ? nil : "the random length is out of range."
+        case .guid, .info: nil
+        }
+    }
+
     /// Why a step can't be used, with the step editor's limits (`StepLimits`); nil when it can.
     static func problem(with step: RenameStep) -> String? {
         switch step.kind {
@@ -135,6 +144,13 @@ public enum PresetCodec {
                   StepLimits.padding.contains(options.padding) else { return "the numbering is out of range." }
         case let .regex(options), let .regexExtract(options):
             if !options.pattern.isEmpty, let error = RegexStep.validate(options) { return error.message }
+        case let .insertValue(value, position, _):
+            if case let .index(index) = position, !StepLimits.position.contains(index) { return "the position is out of range." }
+            return problem(with: value)
+        case let .padNumbers(width):
+            guard StepLimits.padding.contains(width) else { return "the number of digits is out of range." }
+        case let .truncate(length):
+            guard StepLimits.truncate.contains(length) else { return "the length is out of range." }
         default: break
         }
         return nil

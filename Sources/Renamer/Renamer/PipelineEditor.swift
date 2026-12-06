@@ -95,7 +95,7 @@ struct PipelineEditor: View {
 
     @ViewBuilder private var editor: some View {
         if let index = selectedIndex {
-            StepEditor(step: $model.pipeline.steps[index])
+            StepEditor(step: $model.pipeline.steps[index], newRandomValues: model.newRandomValues)
                 .frame(minHeight: 220, maxHeight: .infinity)
         } else {
             Text(model.pipeline.steps.isEmpty ? "" : "Select a step to change it.")

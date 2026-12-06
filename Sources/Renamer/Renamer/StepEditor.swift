@@ -29,6 +29,27 @@ enum StepCatalog {
             Entry(id: "characters", title: "Replace Characters") { _ in .replaceCharacters(set: "", with: "") },
             Entry(id: "diacritics", title: "Remove Accents") { _ in .removeDiacritics },
             Entry(id: "unicode", title: "Normalize Unicode") { _ in .unicodeNormalize(.nfc) },
+            Entry(id: "padNumbers", title: "Pad Numbers") { _ in .padNumbers(width: 2) },
+            Entry(id: "removeKind", title: "Remove by Kind") { _ in .removeKind(.digits) },
+            Entry(id: "truncate", title: "Shorten") { _ in .truncate(length: 40) },
+            Entry(id: "changeExtension", title: "Change Extension") { _ in .changeExtension(to: "") },
+        ]),
+        Group(title: "Insert", entries: [
+            Entry(id: "insertDate", title: "Insert Date") { _ in
+                .insertValue(.date(.created, format: "yyyy-MM-dd"), at: .start, separator: " ")
+            },
+            Entry(id: "insertFolder", title: "Insert Folder Name") { _ in
+                .insertValue(.folders(levels: 1, separator: " - "), at: .start, separator: " - ")
+            },
+            Entry(id: "insertRandom", title: "Insert Random Number") { _ in
+                .insertValue(.random(.digits, length: 4), at: .end, separator: "_")
+            },
+            Entry(id: "insertGUID", title: "Insert GUID") { _ in
+                .insertValue(.guid(short: true, uppercase: false), at: .end, separator: "_")
+            },
+            Entry(id: "insertInfo", title: "Insert File Info") { _ in
+                .insertValue(.info(.dimensions), at: .end, separator: " ")
+            },
         ]),
         Group(title: "Case", entries: [
             Entry(id: "case", title: "Change Case") { _ in .changeCase(.lower) },
@@ -63,6 +84,8 @@ func stepProblem(_ step: RenameStep) -> String? {
         } catch {
             return error.message
         }
+    case let .insertValue(.date(_, format), _, _):
+        return Template.dateFormatProblem(format)
     default:
         return nil
     }
@@ -71,16 +94,27 @@ func stepProblem(_ step: RenameStep) -> String? {
 /// The fields of one step. Each field writes a new `kind` back, so the preview updates as you type.
 struct StepEditor: View {
     @Binding var step: RenameStep
+    /// Rolls new random values for every random step.
+    var newRandomValues: () -> Void = {}
 
     var body: some View {
         Form {
-            Picker("Applies to", selection: $step.target) {
-                Text("Name").tag(StepTarget.name)
-                Text("Extension").tag(StepTarget.ext)
-                Text("Whole filename").tag(StepTarget.filename)
+            if case .changeExtension = step.kind {
+                Text("Changes the extension whatever the rest of the name is. Folders are left as they are.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker("Applies to", selection: $step.target) {
+                    Text("Name").tag(StepTarget.name)
+                    Text("Extension").tag(StepTarget.ext)
+                    Text("Whole filename").tag(StepTarget.filename)
+                }
+                .help("Name: the part before the extension. Whole filename: name and extension together.")
             }
-            .help("Name: the part before the extension. Whole filename: name and extension together.")
             fields
+            if step.usesRandomness {
+                Button("New Random Values", systemImage: "dice", action: newRandomValues)
+                    .help("Random values stay the same while you edit, so the preview shows the names you'll get.")
+            }
             if let problem = stepProblem(step) {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
@@ -143,6 +177,24 @@ struct StepEditor: View {
         case let .template(text):
             TextField("Template", text: bind(text) { .template($0) }, prompt: Text("{created:yyyy-MM-dd}_{name}"))
             TokenHelp()
+        case let .insertValue(value, position, separator):
+            InsertValueEditor(value: bind(value) { .insertValue($0, at: position, separator: separator) })
+            InsertPositionEditor(position: bind(position) { .insertValue(value, at: $0, separator: separator) })
+            TextField("Separator", text: bind(separator) { .insertValue(value, at: position, separator: $0) },
+                      prompt: Text("none"))
+                .help("Goes between the inserted value and the name.")
+        case let .padNumbers(width):
+            Stepper("Pad numbers to \(width) digits", value: bind(width) { .padNumbers(width: $0) }, in: StepLimits.padding)
+            Text("“track 1” becomes “track \(String(repeating: "0", count: max(0, width - 1)))1”. Longer numbers stay as they are.")
+                .foregroundStyle(.secondary)
+        case let .removeKind(kind):
+            Picker("Remove", selection: bind(kind) { .removeKind($0) }) {
+                ForEach(CharacterKind.allCases, id: \.self) { Text($0.label.capitalisedFirst).tag($0) }
+            }
+        case let .changeExtension(ext):
+            TextField("New extension", text: bind(ext) { .changeExtension(to: $0) }, prompt: Text("empty: remove the extension"))
+        case let .truncate(length):
+            Stepper("Keep the first \(length) characters", value: bind(length) { .truncate(length: $0) }, in: StepLimits.truncate)
         }
     }
 
@@ -157,6 +209,77 @@ struct StepEditor: View {
             Text("First").tag(Occurrence.first)
             Text("Last").tag(Occurrence.last)
         }
+    }
+}
+
+private extension RenameStep {
+    var usesRandomness: Bool {
+        switch kind {
+        case .changeCase(.random), .insertValue(.random, _, _), .insertValue(.guid, _, _): true
+        default: false
+        }
+    }
+}
+
+private extension String {
+    var capitalisedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+/// The fields of an Insert step's value.
+private struct InsertValueEditor: View {
+    @Binding var value: InsertValue
+
+    static let dateFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyy-MM-dd HH.mm.ss", "yyyy-MM-dd_HH-mm", "dd.MM.yyyy",
+                              "yyyy-MM", "MMMM yyyy", "yyyy"]
+
+    var body: some View {
+        switch value {
+        case let .date(source, format):
+            Picker("Date", selection: Binding(get: { source }, set: { value = .date($0, format: format) })) {
+                ForEach(DateSource.allCases, id: \.self) { Text($0.label.capitalisedFirst).tag($0) }
+            }
+            Picker("Format", selection: Binding(get: { Self.dateFormats.contains(format) ? format : "" },
+                                                set: { if !$0.isEmpty { value = .date(source, format: $0) } })) {
+                ForEach(Self.dateFormats, id: \.self) { Text(Self.example($0)).tag($0) }
+                Text("Custom").tag("")
+            }
+            TextField("Format", text: Binding(get: { format }, set: { value = .date(source, format: $0) }),
+                      prompt: Text("yyyy-MM-dd"))
+                .font(.body.monospaced())
+                .help("Unicode date pattern: yyyy year, MM month, dd day, HH hour, mm minute, ss second.")
+        case let .folders(levels, separator):
+            Stepper(levels == 1 ? "The folder the file is in" : "The last \(levels) folders",
+                    value: Binding(get: { levels }, set: { value = .folders(levels: $0, separator: separator) }),
+                    in: StepLimits.folderLevels)
+            if levels > 1 {
+                TextField("Between folders", text: Binding(get: { separator }, set: { value = .folders(levels: levels, separator: $0) }),
+                          prompt: Text("none"))
+            }
+        case let .random(characters, length):
+            Picker("Characters", selection: Binding(get: { characters }, set: { value = .random($0, length: length) })) {
+                ForEach(RandomCharacters.allCases, id: \.self) { Text($0.label.capitalisedFirst).tag($0) }
+            }
+            Stepper("Length \(length)", value: Binding(get: { length }, set: { value = .random(characters, length: $0) }),
+                    in: StepLimits.randomLength)
+        case let .guid(short, uppercase):
+            Toggle("Short (8 characters)", isOn: Binding(get: { short }, set: { value = .guid(short: $0, uppercase: uppercase) }))
+            Toggle("Upper case", isOn: Binding(get: { uppercase }, set: { value = .guid(short: short, uppercase: $0) }))
+        case let .info(info):
+            Picker("Detail", selection: Binding(get: { info }, set: { value = .info($0) })) {
+                Text("Size (3.2 MB)").tag(FileInfo.size)
+                Text("Image size (4032x3024)").tag(FileInfo.dimensions)
+                Text("Camera model").tag(FileInfo.cameraModel)
+                Text("Kind (Image, Video, …)").tag(FileInfo.kind)
+            }
+        }
+    }
+
+    /// The format with today's date, for the menu.
+    private static func example(_ format: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        return "\(formatter.string(from: Date()))  (\(format))"
     }
 }
 

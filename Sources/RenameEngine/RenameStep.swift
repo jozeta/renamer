@@ -63,6 +63,16 @@ public struct RenameStep: Codable, Sendable, Identifiable, Equatable {
         case number(NumberOptions)
         /// Replaces the target with a template, e.g. `{created:yyyy-MM-dd}_{name}`.
         case template(String)
+        /// Inserts a date, folder names, a random value, a GUID or a file detail; `separator` goes
+        /// between the value and the text.
+        case insertValue(InsertValue, at: InsertPosition, separator: String)
+        /// Every run of digits padded with zeros to `width` (never shortened).
+        case padNumbers(width: Int)
+        case removeKind(CharacterKind)
+        /// Sets the extension whatever the step's target; empty removes it. Folders are left alone.
+        case changeExtension(to: String)
+        /// Keeps the first `length` characters of the target.
+        case truncate(length: Int)
     }
 
     public var id: UUID
@@ -98,6 +108,12 @@ public struct RenameStep: Codable, Sendable, Identifiable, Equatable {
         case let .regexExtract(options): "Keep regex match “\(options.pattern)”"
         case let .number(options): "Number from \(options.start), step \(options.increment)"
         case let .template(template): "Template “\(template)”"
+        case let .insertValue(value, position, _): "Insert \(value.summary) \(position.summary)"
+        case let .padNumbers(width): "Pad numbers to \(width) digits"
+        case let .removeKind(kind):
+            kind == .allButLettersDigitsSpaces ? "Keep only letters, digits and spaces" : "Remove \(kind.label)"
+        case let .changeExtension(ext): ext.isEmpty ? "Remove the extension" : "Change extension to “\(ext)”"
+        case let .truncate(length): "Shorten to \(length) characters"
         }
     }
 }
@@ -143,4 +159,10 @@ public enum StepLimits {
     public static let start = -1_000_000...1_000_000
     public static let increment = -1_000...1_000
     public static let padding = 1...10
+    /// Folder names the Insert Folder step can use.
+    public static let folderLevels = 1...5
+    public static let randomLength = 1...32
+    public static let truncate = 1...255
+    /// Characters in a date format (Insert Date).
+    public static let dateFormatLength = 1...64
 }

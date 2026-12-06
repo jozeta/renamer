@@ -126,6 +126,11 @@ public enum PipelineEngine {
             var warnings: [String] = []
             var parts = item.isDirectory ? NameParts(stem: item.name, ext: "") : item.nameParts(context.extensionPolicy)
             for step in steps {
+                if case let .changeExtension(ext) = step.kind {
+                    // The extension whatever the target; folders keep their names.
+                    if !item.isDirectory { parts = NameParts(stem: parts.stem, ext: ChangeExtension.cleaned(ext)) }
+                    continue
+                }
                 let current: String = switch step.target {
                 case .name: parts.stem
                 case .ext: parts.ext
@@ -133,7 +138,8 @@ public enum PipelineEngine {
                 }
                 let input = StepInput(values: TokenValues(item: item, stem: parts.stem, counter: counter),
                                       templates: templates, regexes: regexes, context: context,
-                                      numberIndex: { $0.resetPerFolder ? folderIndex : counter - 1 })
+                                      numberIndex: { $0.resetPerFolder ? folderIndex : counter - 1 },
+                                      stepNumber: numbers[step.id] ?? 0)
                 let changed: String
                 do throws(RegexError) {
                     changed = try PipelineEngine.run(step, on: current, input, warnings: &warnings)
@@ -164,10 +170,13 @@ public enum PipelineEngine {
         let regexes: [UUID: RegexStep.Prepared]
         let context: RenameContext
         let numberIndex: (NumberOptions) -> Int
+        /// The step's number in the pipeline: random values depend on where a step is, not on its id
+        /// (applying a preset gives its steps new ids).
+        let stepNumber: Int
 
         /// Random values for this file and step: the same for the same session seed.
-        func random(for step: RenameStep) -> StableRandom {
-            StableRandom(seed: context.seed, mixing: [values.item.url.path, step.id.uuidString])
+        func random() -> StableRandom {
+            StableRandom(seed: context.seed, mixing: [values.item.url.path, String(stepNumber)])
         }
     }
 
@@ -190,7 +199,15 @@ public enum PipelineEngine {
         case .regexExtract:
             return try input.regexes[step.id]?.extract(text) ?? text
         case let .changeCase(style):
-            return TextOperations.changeCase(text, style, random: input.random(for: step))
+            return TextOperations.changeCase(text, style, random: input.random())
+        case let .insertValue(value, position, separator):
+            let item = values.item
+            let rendered = value.render(item, context, random: input.random())
+            guard let inserted = rendered.text else {
+                warnings.append("No \(rendered.missing ?? "value") for “\(item.name)”.")
+                return text
+            }
+            return InsertValue.insert(inserted, separator: separator, at: position, in: text)
         case let .number(options):
             let number = options.text(at: numberIndex(options))
             return options.position == .prefix ? number + options.separator + text : text + options.separator + number
@@ -223,6 +240,8 @@ public enum PipelineEngine {
                 } catch {
                     return "Step \(position): \(error.message)"
                 }
+            case let .insertValue(.date(_, format), _, _):
+                if let problem = Template.dateFormatProblem(format) { return "Step \(position): \(problem)" }
             default:
                 continue
             }

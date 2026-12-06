@@ -34,9 +34,35 @@ enum TextOperations {
             return text.map { characters.contains($0) ? with : String($0) }.joined()
         case let .unicodeNormalize(form):
             return form == .nfc ? text.precomposedStringWithCanonicalMapping : text.decomposedStringWithCanonicalMapping
-        case .regex, .regexExtract, .number, .template:
+        case let .padNumbers(width):
+            return padNumbers(text, width: width)
+        case let .removeKind(kind):
+            return String(text.filter { !kind.matches($0) })
+        case let .truncate(length):
+            return String(text.prefix(max(0, length)))
+        case .regex, .regexExtract, .number, .template, .insertValue, .changeExtension:
             return text
         }
+    }
+
+    /// Pads each run of ASCII digits with zeros to `width`.
+    private static func padNumbers(_ text: String, width: Int) -> String {
+        var result = ""
+        var digits = ""
+        func flush() {
+            result += String(repeating: "0", count: max(0, width - digits.count)) + digits
+            digits = ""
+        }
+        for character in text {
+            if character.isASCII, character.isNumber {
+                digits.append(character)
+            } else {
+                if !digits.isEmpty { flush() }
+                result.append(character)
+            }
+        }
+        if !digits.isEmpty { flush() }
+        return result
     }
 
     private static func replace(_ find: String, with replacement: String, in text: String,

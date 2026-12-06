@@ -47,6 +47,9 @@ final class RenamerModel {
     private(set) var counts = Counts()
     private(set) var isComputing = false
     private(set) var isRenaming = false
+    /// Where random values come from in this session: previews keep the same random names until
+    /// the user asks for new ones.
+    private(set) var seed = UInt64.random(in: .min ... .max)
 
     var canRename: Bool { counts.changed > 0 && !isRenaming }
 
@@ -67,6 +70,12 @@ final class RenamerModel {
         self.history = history
         pipeline = settings.pipeline ?? Pipeline(sort: settings.defaultSort)
         schedule(after: .zero)
+    }
+
+    /// New values for random steps (random case, numbers, letters, GUIDs).
+    func newRandomValues() {
+        seed = .random(in: .min ... .max)
+        inputsChanged()
     }
 
     /// The file list or a setting changed.
@@ -136,7 +145,7 @@ final class RenamerModel {
         let inputs = Inputs(pipeline: pipeline, items: files.items,
                             context: RenameContext(extensionPolicy: settings.extensionPolicy,
                                                    counterPadding: settings.numberPadding,
-                                                   defaultDateFormat: settings.dateFormat,
+                                                   defaultDateFormat: settings.dateFormat, seed: seed,
                                                    imageMetadata: { cache.read($0) }),
                             protected: settings.protectedPaths)
         isComputing = true

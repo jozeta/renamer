@@ -97,6 +97,17 @@ public struct Template: Sendable, Equatable {
         return (String(body[..<colon]), String(body[body.index(after: colon)...]))
     }
 
+    /// Why a date format can't be used in a name (empty, too long, or with “/” or “:”); nil when it can.
+    public static func dateFormatProblem(_ format: String) -> String? {
+        guard StepLimits.dateFormatLength.contains(format.count) else {
+            return format.isEmpty ? "Choose a date format." : "The date format is too long."
+        }
+        guard !format.contains("/"), !format.contains(":") else {
+            return "A date format can't contain “/” or “:”; they aren't allowed in names."
+        }
+        return nil
+    }
+
     private static func isValid(_ format: String, for token: Token) -> Bool {
         if token == .counter { return !format.isEmpty && format.allSatisfy { $0 == "0" } }
         return !format.isEmpty && !format.contains("/") && !format.contains(":")
