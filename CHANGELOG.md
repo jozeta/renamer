@@ -4,6 +4,8 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+- `scripts/make-test-files.swift` builds a folder of sample files for every rename and duplicate
+  scenario, to try the app on safely.
 - Visually similar images: Duplicates finds pictures that show the same thing (resized,
   recompressed, turned) by perceptual hash (pHash, dHash or aHash), as their own group kind with a
   Visually Similar filter. Scores go up to 99 and name the bits that differ and any difference in

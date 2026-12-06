@@ -133,6 +133,20 @@ hoc (not notarized), so on another Mac, macOS asks for confirmation the first ti
 
 For development, `swift run` opens the app straight from the build.
 
+To try every feature on safe sample files, build a test folder (about 60 MB) and open it:
+
+```sh
+swift scripts/make-test-files.swift            # makes ~/Desktop/renamer-test-files
+open -a dist/renamer.app ~/Desktop/renamer-test-files
+```
+
+It holds files for every rename and duplicate scenario: Unicode names in both forms, collisions and
+swaps, photos with EXIF dates and cameras, links and packages, a locked file and a read-only
+folder, identical copies (with a hard link and an APFS clone), near misses, look-alike pictures,
+60 near-blank screenshots, related names and damaged images. `READ ME.txt` in the folder lists
+them. Running the script again deletes and rebuilds the folder; it never deletes a folder it
+didn't make.
+
 ## Privacy and safety
 
 - No network requests, no analytics.

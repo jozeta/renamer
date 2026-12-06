@@ -23,7 +23,9 @@ swiftlint           # if installed (brew install swiftlint)
 
 `scripts/build-app.sh` builds `dist/renamer.app` (universal arm64 + x86_64, ad-hoc signed;
 `--native` for this Mac only). `open -a dist/renamer.app <folder>` adds a folder from the shell,
-which is the easiest way to drive the app in a check.
+which is the easiest way to drive the app in a check. `swift scripts/make-test-files.swift [folder]`
+builds sample files for every scenario (default `~/Desktop/renamer-test-files`, outside the
+protected temporary folders); add a file there when a new scenario appears.
 
 ## Layout (target state; built up phase by phase)
 
