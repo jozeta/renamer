@@ -155,4 +155,29 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(after.potentialSaving, 10)
         XCTAssertEqual(after.filesCompared, 5)
     }
+
+    // MARK: Locked files
+
+    private func inBackup(_ url: URL) -> Bool { url.path.hasPrefix("/Backup/") }
+
+    func testKeeperPrefersLocked() {
+        XCTAssertEqual(Selection.keeper(in: fixture, rules: [.keepLargest], locked: inBackup).path, "/Backup/old/a copy.jpg")
+    }
+
+    func testToRemoveSkipsLocked() {
+        let photos: (URL) -> Bool = { $0.path.hasPrefix("/Photos/") }
+        XCTAssertEqual(Selection.toRemove(in: fixture, rules: [.keepLargest], locked: photos).map(\.path),
+                       ["/Backup/old/a copy.jpg"])
+    }
+
+    func testAllLockedChoosesNothing() {
+        XCTAssertTrue(Selection.toRemove(in: fixture, rules: [.keepOldest], locked: { _ in true }).isEmpty)
+        XCTAssertTrue(Selection.inverted([], in: fixture, rules: [.keepOldest], locked: { _ in true }).isEmpty)
+    }
+
+    func testInvertNeverSelectsLocked() {
+        let inverted = Selection.inverted([], in: fixture, rules: [.keepOldest], locked: inBackup)
+        XCTAssertFalse(inverted.contains(URL(fileURLWithPath: "/Backup/old/a copy.jpg")))
+        XCTAssertEqual(inverted.count, 2)
+    }
 }

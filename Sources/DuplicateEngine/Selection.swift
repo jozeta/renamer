@@ -62,27 +62,33 @@ public enum SelectionRule: Codable, Sendable, Hashable {
 
 /// Which files of duplicate groups to keep and which to remove.
 public enum Selection {
-    /// The file to keep: the rules in order, then the shortest path, then path order.
-    public static func keeper(in group: DuplicateGroup, rules: [SelectionRule]) -> URL {
-        var candidates = group.files
+    /// The file to keep: among the locked files if there are any, the rules in order, then the
+    /// shortest path, then path order.
+    public static func keeper(in group: DuplicateGroup, rules: [SelectionRule],
+                              locked: (URL) -> Bool = { _ in false }) -> URL {
+        let lockedFiles = group.files.filter { locked($0.url) }
+        var candidates = lockedFiles.isEmpty ? group.files : lockedFiles
         for rule in rules + [.keepShortestPath] where candidates.count > 1 {
             candidates = rule.narrow(candidates)
         }
         return candidates.min { $0.url.path < $1.url.path }?.url ?? group.files[0].url
     }
 
-    /// Every file but the keeper. Never the whole group.
-    public static func toRemove(in group: DuplicateGroup, rules: [SelectionRule]) -> Set<URL> {
+    /// Every file but the keeper and the locked files. Never the whole group.
+    public static func toRemove(in group: DuplicateGroup, rules: [SelectionRule],
+                                locked: (URL) -> Bool = { _ in false }) -> Set<URL> {
         guard group.files.count > 1 else { return [] }
-        let keep = keeper(in: group, rules: rules)
-        return Set(group.files.map(\.url).filter { $0 != keep })
+        let keep = keeper(in: group, rules: rules, locked: locked)
+        return Set(group.files.map(\.url).filter { $0 != keep && !locked($0) })
     }
 
-    /// The group's files that aren't selected. If that would be every file, the keeper stays out.
-    public static func inverted(_ selected: Set<URL>, in group: DuplicateGroup, rules: [SelectionRule]) -> Set<URL> {
+    /// The group's files that aren't selected, never a locked one. If that would be every file, the
+    /// keeper stays out.
+    public static func inverted(_ selected: Set<URL>, in group: DuplicateGroup, rules: [SelectionRule],
+                                locked: (URL) -> Bool = { _ in false }) -> Set<URL> {
         let all = Set(group.files.map(\.url))
-        var result = all.subtracting(selected)
-        if result == all { result.remove(keeper(in: group, rules: rules)) }
+        var result = all.subtracting(selected).filter { !locked($0) }
+        if result == all { result.remove(keeper(in: group, rules: rules, locked: locked)) }
         return result
     }
 

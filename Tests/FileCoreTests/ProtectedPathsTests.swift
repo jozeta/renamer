@@ -38,6 +38,15 @@ final class ProtectedPathsTests: XCTestCase {
         XCTAssertFalse(defaults.isProtected(url("/Users/test/Pictures/Photos Library.photoslibrary")))
     }
 
+    func testLightroomAndCaptureOneCataloguesAreSealed() {
+        XCTAssertTrue(defaults.isProtected(url("/Users/test/Pictures/Lightroom/Catalog.lrlibrary/x.jpg")))
+        XCTAssertTrue(defaults.isProtected(url("/Users/test/Pictures/Lightroom/Catalog Previews.lrdata/a/b.lrprev")))
+        XCTAssertTrue(defaults.isProtected(url("/Users/test/Pictures/Shoot.cosessiondb/Cache/1.jpg")))
+        XCTAssertTrue(defaults.isProtected(url("/Users/test/Pictures/Main.cocatalog/Originals/2.jpg")))
+        // The catalogue file itself is an ordinary file.
+        XCTAssertFalse(defaults.isProtected(url("/Users/test/Pictures/Lightroom/Catalog.lrcat")))
+    }
+
     func testMostSpecificRuleWins() {
         let paths = ProtectedPaths(rules: [
             PathRule(path: "~/Work", kind: .deny),
