@@ -110,6 +110,10 @@ struct DuplicatesView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            SearchTypesSection(kinds: Binding(get: { settings.duplicateOptions.kinds },
+                                              set: { settings.duplicateOptions.kinds = $0 }),
+                               extensions: Binding(get: { settings.duplicateOptions.extensions },
+                                                   set: { settings.duplicateOptions.extensions = $0 }))
             Section {
                 let options = settings.duplicateOptions
                 LabeledContent("Content", value: options.findExact ? options.algorithm.title : "Not compared")
@@ -233,6 +237,7 @@ struct DuplicatesView: View {
             }
             .pickerStyle(.segmented)
             .fixedSize()
+            KindFilterMenu(kinds: $model.kindFilter)
             Stepper("From score \(model.minimumScore)", value: $model.minimumScore, in: 50...99)
                 .monospacedDigit()
                 .fixedSize()

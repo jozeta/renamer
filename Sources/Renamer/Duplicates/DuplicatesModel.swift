@@ -43,6 +43,8 @@ final class DuplicatesModel {
     var source: Source = .folders
     private(set) var phase: Phase = .idle
     var filter: GroupFilter = .all
+    /// Shows only groups with a file of these kinds; empty shows all. A display filter: no new search.
+    var kindFilter: Set<FileKind> = []
     /// Likely-related groups below this are hidden (the Settings value). Identical groups always show.
     var minimumScore: Int {
         get { settings.duplicateOptions.scoring.minimumScore }
@@ -98,6 +100,7 @@ final class DuplicatesModel {
 
     var visibleGroups: [DuplicateGroup] {
         (result?.groups ?? []).filter { group in
+            guard kindFilter.isEmpty || group.files.contains(where: { kindFilter.contains(FileKind.of($0)) }) else { return false }
             switch filter {
             case .all: break
             case .identical: guard group.kind == .identical || group.kind == .emptyFiles else { return false }

@@ -15,8 +15,27 @@ public struct DuplicateScanOptions: Codable, Sendable, Equatable {
     /// Compare images by what they show (perceptual hashes).
     public var findSimilarImages = true
     public var imageAlgorithm: PerceptualAlgorithm = .dct
+    /// Only files of these kinds are searched (with `extensions`); both empty means every file.
+    public var kinds: Set<FileKind> = []
+    /// Extra extensions to search, lower case without a dot ("jpg"); cleaned when set.
+    public var extensions: [String] = [] {
+        didSet {
+            var seen = Set<String>()
+            let cleaned = extensions
+                .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() }
+                .filter { !$0.isEmpty && seen.insert($0).inserted }
+            if cleaned != extensions { extensions = cleaned }
+        }
+    }
 
     public init() {}
+
+    /// Whether the search looks at this file: every file unless kinds or extensions are chosen.
+    public func includes(_ item: FileItem) -> Bool {
+        guard !kinds.isEmpty || !extensions.isEmpty else { return true }
+        if kinds.contains(FileKind.of(item)) { return true }
+        return extensions.contains((item.name as NSString).pathExtension.lowercased())
+    }
 
     /// Keys missing from settings saved by an earlier version keep their defaults.
     public init(from decoder: any Decoder) throws {
@@ -31,6 +50,8 @@ public struct DuplicateScanOptions: Codable, Sendable, Equatable {
         scoring = try container.decode(.scoring, or: scoring)
         findSimilarImages = try container.decode(.findSimilarImages, or: findSimilarImages)
         imageAlgorithm = try container.decode(.imageAlgorithm, or: imageAlgorithm)
+        kinds = try container.decode(.kinds, or: kinds)
+        extensions = try container.decode(.extensions, or: extensions)
     }
 }
 
@@ -107,7 +128,7 @@ public struct DuplicateScan: Sendable {
     private func scan(_ items: [FileItem], send: @escaping @Sendable (DuplicateScanEvent) -> Void) async throws -> DuplicateResult {
         send(.stage(.collecting))
         let files = Collector.unique(items).filter { item in
-            item.size == 0 ? options.includeEmptyFiles : item.size >= options.minimumSize
+            (item.size == 0 ? options.includeEmptyFiles : item.size >= options.minimumSize) && options.includes(item)
         }
 
         var groups: [DuplicateGroup] = []

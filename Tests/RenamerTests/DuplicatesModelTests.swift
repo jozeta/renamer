@@ -91,6 +91,25 @@ final class DuplicatesModelTests: XCTestCase {
         XCTAssertEqual(model.visibleGroups.map(\.kind), [.identical], "identical groups always show")
     }
 
+    /// The results can be narrowed to kinds of file without a new search; none chosen shows all.
+    func testResultsCanBeFilteredByKind() async throws {
+        try write("a.txt", "same")
+        try write("b.txt", "same")
+        try write("holiday photo.jpg", "one")
+        try write("holiday photo (1).jpg", "two")
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        model.kindFilter = [.image]
+        XCTAssertEqual(model.visibleGroups.map(\.kind), [.likelyRelated])
+        model.kindFilter = [.document]
+        XCTAssertEqual(model.visibleGroups.map(\.kind), [.identical])
+        model.kindFilter = [.video]
+        XCTAssertTrue(model.visibleGroups.isEmpty)
+        model.kindFilter = []
+        XCTAssertEqual(Set(model.visibleGroups.map(\.kind)), [.identical, .likelyRelated])
+    }
+
     /// In a group that isn't identical, new rules choose nothing new, but the file they now keep is
     /// never left chosen.
     func testChangingTheRulesUnchoosesTheNewKeeperInRelatedGroups() async throws {

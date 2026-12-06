@@ -63,6 +63,38 @@ final class DuplicateScanTests: XCTestCase {
         XCTAssertEqual(result.filesCompared, 8)
     }
 
+    /// Only the chosen kinds (or extensions) are searched; nothing chosen means everything.
+    func testTheSearchCanBeLimitedToKindsAndExtensions() async throws {
+        var options = DuplicateScanOptions()
+        options.kinds = [.image]
+        var result = try await finished(DuplicateScan(options: options, cache: nil), try fixture())
+        XCTAssertEqual(result.groups.map(\.kind), [.likelyRelated])
+        XCTAssertEqual(result.filesCompared, 2)
+
+        options.kinds = []
+        options.extensions = ["TXT"]
+        result = try await finished(DuplicateScan(options: options, cache: nil), try fixture())
+        XCTAssertEqual(result.groups.map(\.kind), [.identical, .emptyFiles])
+
+        XCTAssertTrue(DuplicateScanOptions().includes(try FileItem.load(folder.appendingPathComponent("notes.md"))))
+    }
+
+    func testExtensionsAreCleanedWhenSet() {
+        var options = DuplicateScanOptions()
+        options.extensions = [" .JPG", "png", "", "jpg"]
+        XCTAssertEqual(options.extensions, ["jpg", "png"])
+    }
+
+    func testOptionsSavedBeforeTheFilterStillDecode() throws {
+        let old = try JSONEncoder().encode(DuplicateScanOptions())
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: old) as? [String: Any])
+        json["kinds"] = nil
+        json["extensions"] = nil
+        let decoded = try JSONDecoder().decode(DuplicateScanOptions.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(decoded.kinds, [])
+        XCTAssertEqual(decoded.extensions, [])
+    }
+
     func testSimilarNamesCanBeTurnedOff() async throws {
         var options = DuplicateScanOptions()
         options.findSimilarNames = false
