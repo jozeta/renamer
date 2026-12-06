@@ -17,10 +17,8 @@ struct DuplicatesView: View {
         Group {
             switch model.phase {
             case .idle: setup
-            case .collecting(let found):
-                progress(title: "Collecting files", detail: "\(found) found")
-            case .scanning(let stage, let hashing):
-                progress(title: stage.title, detail: hashing.map(Self.describe) ?? "", fraction: hashing.map(Self.fraction))
+            case .collecting, .scanning:
+                if let progress = model.progress { SearchProgressView(progress: progress, cancel: model.cancel) }
             case .finished(let result): results(result)
             }
         }
@@ -162,35 +160,6 @@ struct DuplicatesView: View {
         panel.allowsMultipleSelection = true
         panel.prompt = "Add"
         if panel.runModal() == .OK { model.addFolders(panel.urls) }
-    }
-
-    // MARK: Progress
-
-    private func progress(title: String, detail: String, fraction: Double? = nil) -> some View {
-        VStack(spacing: 14) {
-            LGStateView(.loading, title: title, message: detail.isEmpty ? nil : detail)
-                .frame(maxHeight: 220)
-            if let fraction {
-                ProgressView(value: fraction).frame(width: 320)
-                    .accessibilityLabel("Progress")
-            }
-            Button("Cancel", action: model.cancel)
-                .keyboardShortcut(.cancelAction)
-        }
-        .padding()
-    }
-
-    private static func describe(_ progress: HashProgress) -> String {
-        let step = switch progress.stage {
-        case .partial: "Quick check"
-        case .full: "Full check"
-        case .images: "Images"
-        }
-        return "\(step): \(progress.done) of \(progress.total) files · \(DuplicateGroup.bytes(progress.bytes)) read"
-    }
-
-    private static func fraction(_ progress: HashProgress) -> Double {
-        progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
     }
 
     // MARK: Results

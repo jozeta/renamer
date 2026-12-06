@@ -43,6 +43,8 @@ final class DuplicatesModel {
     var source: Source = .folders
     private(set) var phase: Phase = .idle
     var filter: GroupFilter = .all
+    /// The whole search's progress while it runs.
+    private(set) var progress: SearchProgress?
     /// Shows only groups with a file of these kinds; empty shows all. A display filter: no new search.
     var kindFilter: Set<FileKind> = []
     /// Likely-related groups below this are hidden (the Settings value). Identical groups always show.
@@ -134,6 +136,7 @@ final class DuplicatesModel {
         selectedGroupID = nil
         selected = []
         phase = .collecting(found: 0)
+        progress = SearchProgress(options: options)
 
         task = Task { [weak self] in
             var items = source == .renamerList ? listed : []
@@ -144,6 +147,7 @@ final class DuplicatesModel {
                     case .items(let batch):
                         items += batch
                         self.phase = .collecting(found: items.count)
+                        self.progress?.collected(items.count)
                     case .issue(let issue): self.collectIssues.append(issue)
                     case .progress, .finished: break
                     }
@@ -156,14 +160,7 @@ final class DuplicatesModel {
             let cache = self?.cache
             for await event in DuplicateScan(options: options, cache: cache).run(items) {
                 guard let self, self.generation == current else { return }
-                switch event {
-                case .stage(let stage): self.phase = .scanning(stage, nil)
-                case .progress(let progress):
-                    if case let .scanning(stage, _) = self.phase { self.phase = .scanning(stage, progress) }
-                case .finished(let result):
-                    self.phase = .finished(result)
-                    self.applyRules(to: nil)
-                }
+                self.handle(event)
             }
             // Once the result is shown, forget files that no longer exist, so the cache doesn't only grow.
             if let cache { Task.detached(priority: .background) { cache.removeMissing() } }
@@ -328,4 +325,22 @@ struct RemovalPlan {
     let size: Int64
 
     var isEmpty: Bool { items.isEmpty }
+}
+
+extension DuplicatesModel {
+    /// Follows a running search: its phase, the progress bar, and the result with the rules applied.
+    fileprivate func handle(_ event: DuplicateScanEvent) {
+        switch event {
+        case .stage(let stage):
+            phase = .scanning(stage, nil)
+            progress?.stage(stage)
+        case .progress(let hashing):
+            if case let .scanning(stage, _) = phase { phase = .scanning(stage, hashing) }
+            progress?.update(hashing)
+        case .finished(let result):
+            progress = nil
+            phase = .finished(result)
+            applyRules(to: nil)
+        }
+    }
 }
