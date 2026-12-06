@@ -22,7 +22,7 @@ struct HistoryView: View {
                     List(history.journals, selection: $selection) { journal in
                         JournalRow(journal: journal, undone: undoneLabel(journal)).tag(journal.id)
                     }
-                    .frame(minWidth: 240, idealWidth: 300, maxWidth: 420, maxHeight: .infinity)
+                    .frame(minWidth: 240, idealWidth: 300, maxWidth: 640, maxHeight: .infinity)
                     detail.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
                 }
             }

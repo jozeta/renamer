@@ -39,14 +39,13 @@ struct MainWindow: View {
     @State private var undoRequest: UndoRequest?
     @State private var restoreRequest: RestoreRequest?
 
-    init(settings: AppSettings) {
-        self.settings = settings
-        let files = FileListModel()
-        let history = HistoryModel(store: HistoryStore(), files: files)
-        _files = State(initialValue: files)
-        _history = State(initialValue: history)
-        _renamer = State(initialValue: RenamerModel(files: files, settings: settings, history: history))
-        _duplicates = State(initialValue: DuplicatesModel(files: files, settings: settings, history: history))
+    /// Takes the models made once at launch; making them here would rebuild them on every update.
+    init(workspace: Workspace) {
+        settings = workspace.settings
+        _files = State(initialValue: workspace.files)
+        _history = State(initialValue: workspace.history)
+        _renamer = State(initialValue: workspace.renamer)
+        _duplicates = State(initialValue: workspace.duplicates)
     }
 
     private var selectedItem: FileItem? {
@@ -129,7 +128,7 @@ struct MainWindow: View {
     private var renamerSection: some View {
         FillingSplitView {
             PipelineEditor(model: renamer, settings: settings, toasts: toasts)
-                .frame(minWidth: 280, idealWidth: 330, maxWidth: 480, maxHeight: .infinity)
+                .frame(minWidth: 280, idealWidth: 330, maxWidth: 720, maxHeight: .infinity)
             FileListView(model: files, renamer: renamer, settings: settings, selection: $selection)
                 .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }

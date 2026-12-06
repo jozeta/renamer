@@ -99,6 +99,12 @@ FileCore.
   `Menu` shown as an icon is read by VoiceOver as its symbol's name ("Share"); show its title.
   Imported presets are decoded only after a size check and checked like the step editor's ranges.
   Profile with `sample <pid>` while the perf test or the app runs.
+- Never create models in a view's `init` (or `@State` initial values): `MainWindow.init` runs inside
+  the App's `body`, which tracks everything read there, so new models whose previews finished
+  re-ran the App body ~66 times a second (100% CPU idle, window and divider that wouldn't stay
+  resized). `Workspace` makes them once in `RenamerApp.init`. To find such a loop, add
+  `let _ = Self._printChanges()` to bodies temporarily and count the lines (`ps -o %cpu` at idle
+  should be ~0).
 - Driving the app in a check: System Events' `entire contents` returns nothing for this window;
   walk `UI elements` recursively, select list rows with `set selected of row n` (lists in tree
   order: sidebar, steps, preview) and set text fields with `set value`. The window doesn't always

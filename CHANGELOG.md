@@ -4,6 +4,9 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+- Fixed: the app used a full processor core while idle, which made it slow and kept the window and
+  the divider from staying where they were dragged. Both now resize freely, and the side panes can
+  be made wider (up to 720 points).
 - `scripts/make-test-files.swift` builds a folder of sample files for every rename and duplicate
   scenario, to try the app on safely.
 - Visually similar images: Duplicates finds pictures that show the same thing (resized,

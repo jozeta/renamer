@@ -209,7 +209,7 @@ struct DuplicatesView: View {
                             LGStateView(.empty, title: "No groups to show", message: "Change the filter or the minimum score.")
                         }
                     }
-                    .frame(minWidth: 280, idealWidth: 340, maxWidth: 520, maxHeight: .infinity)
+                    .frame(minWidth: 280, idealWidth: 340, maxWidth: 720, maxHeight: .infinity)
                     detail.frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
                 }
                 Divider()

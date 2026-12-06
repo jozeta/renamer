@@ -5,18 +5,22 @@ import FileCore
 @main
 struct RenamerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var settings = AppSettings()
+    @State private var settings: AppSettings
+    @State private var workspace: Workspace
     @Environment(\.openWindow) private var openWindow
 
     init() {
         // A SwiftPM executable starts as a background process; make it a regular app with a window.
         NSApplication.shared.setActivationPolicy(.regular)
+        let settings = AppSettings()
+        _settings = State(initialValue: settings)
+        _workspace = State(initialValue: Workspace(settings: settings))
     }
 
     var body: some Scene {
         // One workspace window: files opened from Finder join its list instead of opening new windows.
         Window("renamer", id: "main") {
-            MainWindow(settings: settings)
+            MainWindow(workspace: workspace)
         }
         .defaultSize(width: 1240, height: 720)
         .commands {
