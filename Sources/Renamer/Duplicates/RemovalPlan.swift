@@ -37,6 +37,16 @@ extension DuplicatesModel {
     /// The shown chosen files' total size, each file once.
     var selectedSize: Int64 { Selection.size(of: shownSelection, in: visibleGroups) }
 
+    /// Of these files, those on drives without a Trash (network and some external drives): they can
+    /// only be deleted permanently. Checked off the main thread, each drive once.
+    func filesWithoutTrash(_ items: [FileItem]) async -> [FileItem] {
+        let check = trashCheck
+        let without = await Task.detached(priority: .userInitiated) {
+            FileOperations.withoutTrash(items.map(\.url), check: check)
+        }.value
+        return items.filter { without.contains($0.url) }
+    }
+
     /// What removing the chosen files shown would do, for the confirmation summary.
     func removalPlan() -> RemovalPlan {
         let groups = visibleGroups

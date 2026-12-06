@@ -91,4 +91,22 @@ final class TrashOperationsTests: XCTestCase {
         try await operations.deletePermanently(file).get()
         XCTAssertEqual(temp.names(), [])
     }
+
+    // MARK: Drives without a Trash
+
+    func testTheStartupDiskHasATrash() {
+        XCTAssertTrue(FileOperations.hasTrash(for: temp.file("a.txt")))
+    }
+
+    func testEachVolumeIsCheckedOnce() {
+        let urls = [temp.file("a.txt"), temp.file("b.txt"), temp.file("sub/c.txt")]
+        var checks = 0
+        let without = FileOperations.withoutTrash(urls) { _ in
+            checks += 1
+            return false
+        }
+        XCTAssertEqual(checks, 1)
+        XCTAssertEqual(without, Set(urls))
+        XCTAssertTrue(FileOperations.withoutTrash(urls) { _ in true }.isEmpty)
+    }
 }

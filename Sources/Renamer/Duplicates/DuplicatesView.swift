@@ -26,7 +26,8 @@ struct DuplicatesView: View {
         .navigationTitle("Duplicates")
         .toolbar { toolbar }
         .sheet(item: $removal) { request in
-            RemovalConfirmation(request: request, confirm: { confirm(request) }, cancel: { removal = nil })
+            RemovalConfirmation(request: request, withoutTrash: { await model.filesWithoutTrash($0) },
+                                confirm: { confirm(request) }, cancel: { removal = nil })
         }
         .focusedSceneValue(\.canRemoveDuplicates, model.result != nil && !model.shownSelection.isEmpty && !model.isRemoving)
         .onReceive(NotificationCenter.default.publisher(for: .trashDuplicatesCommand)) { _ in requestRemoval(permanently: false) }

@@ -76,6 +76,24 @@ public actor FileOperations {
 
     // MARK: Trash
 
+    /// Whether the volume holding this item has a Trash (network and some external drives don't).
+    public nonisolated static func hasTrash(for url: URL) -> Bool {
+        (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: url, create: false)) != nil
+    }
+
+    /// The items on volumes without a Trash, each volume checked once.
+    public nonisolated static func withoutTrash(_ urls: [URL], check: (URL) -> Bool = hasTrash(for:)) -> Set<URL> {
+        var byVolume: [URL: Bool] = [:]
+        var result = Set<URL>()
+        for url in urls {
+            let volume = (try? url.resourceValues(forKeys: [.volumeURLKey]).volume) ?? url
+            let has = byVolume[volume] ?? check(url)
+            byVolume[volume] = has
+            if !has { result.insert(url) }
+        }
+        return result
+    }
+
     /// Moves an item to the Trash and returns where it is now. Never deletes it instead: a volume
     /// without a Trash is reported as `.trashUnavailable`.
     public func trash(_ url: URL) -> Result<URL, FileOperationError> {

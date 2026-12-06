@@ -85,6 +85,8 @@ final class DuplicatesModel {
     let settings: AppSettings
     private let history: HistoryModel
     private let cacheURL: URL?
+    /// Whether a file's drive has a Trash (replaced in tests).
+    var trashCheck: @Sendable (URL) -> Bool = { FileOperations.hasTrash(for: $0) }
     private var task: Task<Void, Never>?
     private var generation = 0
     /// Opened on the first scan and shared by every later one, so scans never compete for the file.
