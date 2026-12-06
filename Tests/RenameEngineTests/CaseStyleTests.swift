@@ -25,6 +25,8 @@ final class CaseStyleTests: XCTestCase {
         XCTAssertEqual(apply(.smartTitle, "of mice and men"), "Of Mice and Men", "first and last words are capitalised")
         XCTAssertEqual(apply(.smartTitle, "resa till och från åre"), "Resa till och från Åre", "Swedish small words")
         XCTAssertEqual(apply(.smartTitle, "a"), "A")
+        XCTAssertEqual(apply(.smartTitle, "the 2nd album of 3rd party"), "The 2nd Album of 3rd Party")
+        XCTAssertEqual(apply(.pascal, "file 2nd"), "File2nd")
     }
 
     func testFirstLetterChangesOnlyTheFirstLetter() {

@@ -95,6 +95,17 @@ final class DuplicateScanTests: XCTestCase {
         XCTAssertEqual(decoded.extensions, [])
     }
 
+    /// Saved extensions are cleaned when loaded too, and extensions of two parts match.
+    func testSavedAndCompoundExtensions() throws {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(DuplicateScanOptions())) as? [String: Any])
+        json["extensions"] = [".JPG", "Tar.GZ"]
+        let options = try JSONDecoder().decode(DuplicateScanOptions.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(options.extensions, ["jpg", "tar.gz"])
+        XCTAssertTrue(options.includes(try file("backup.TAR.gz", Data("x".utf8))))
+        XCTAssertTrue(options.includes(try file("photo.jpg", Data("x".utf8))))
+        XCTAssertFalse(options.includes(try file("notes.gz", Data("x".utf8))))
+    }
+
     func testSimilarNamesCanBeTurnedOff() async throws {
         var options = DuplicateScanOptions()
         options.findSimilarNames = false

@@ -11,14 +11,14 @@ final class SearchProgressTests: XCTestCase {
 
     func testTheStagesFollowTheOptions() {
         var options = DuplicateScanOptions()
-        XCTAssertEqual(SearchProgress(options: options, started: start).stages, [.collecting, .hashing, .images, .names, .grouping])
+        XCTAssertEqual(SearchProgress(options: options).stages, [.collecting, .hashing, .images, .names, .grouping])
         options.findSimilarImages = false
         options.findSimilarNames = false
-        XCTAssertEqual(SearchProgress(options: options, started: start).stages, [.collecting, .hashing, .grouping])
+        XCTAssertEqual(SearchProgress(options: options).stages, [.collecting, .hashing, .grouping])
     }
 
     func testOneBarAcrossAllStages() {
-        var progress = SearchProgress(options: DuplicateScanOptions(), started: start)
+        var progress = SearchProgress(options: DuplicateScanOptions())
         XCTAssertEqual(progress.fraction, 0)
         XCTAssertEqual(progress.label, "1 of 5: Collecting files")
         progress.collected(1_200)
@@ -46,14 +46,14 @@ final class SearchProgressTests: XCTestCase {
         var options = DuplicateScanOptions()
         options.findSimilarImages = false
         options.findSimilarNames = false
-        var progress = SearchProgress(options: options, started: start)
+        var progress = SearchProgress(options: options)
         progress.stage(.grouping)
         XCTAssertEqual(progress.fraction, (0.05 + 0.6) / 0.7, accuracy: 0.001)
         XCTAssertEqual(progress.label, "3 of 3: Grouping")
     }
 
     func testTheBarNeverGoesBack() {
-        var progress = SearchProgress(options: DuplicateScanOptions(), started: start)
+        var progress = SearchProgress(options: DuplicateScanOptions())
         progress.stage(.hashing)
         progress.update(hashing(.full, 9, of: 10))
         let before = progress.fraction
@@ -63,13 +63,22 @@ final class SearchProgressTests: XCTestCase {
         XCTAssertLessThanOrEqual(progress.fraction, 1)
     }
 
+    /// Listing folders has no count to go by, so the estimate starts from the first measured stage.
+    func testTimeLeftIgnoresTheTimeSpentListing() {
+        var progress = SearchProgress(options: DuplicateScanOptions())
+        progress.stage(.hashing, now: start.addingTimeInterval(60))
+        progress.update(hashing(.partial, 50, of: 100))
+        // 9 % more in 10 s, 86 % to go: about 95 s.
+        XCTAssertEqual(progress.timeLeft(now: start.addingTimeInterval(70)), "About 2 minutes left")
+    }
+
     func testTimeLeftOnceItCanBeEstimated() {
-        var progress = SearchProgress(options: DuplicateScanOptions(), started: start)
-        progress.stage(.hashing)
+        var progress = SearchProgress(options: DuplicateScanOptions())
+        progress.stage(.hashing, now: start)
         progress.update(hashing(.partial, 1, of: 100))
         XCTAssertNil(progress.timeLeft(now: start.addingTimeInterval(1)), "too early to tell")
         progress.update(hashing(.full, 30, of: 100))
-        // 36 % done after 60 s: about 108 s to go.
+        // 31 % more in the 60 s since contents started, 64 % to go: about 126 s.
         XCTAssertEqual(progress.timeLeft(now: start.addingTimeInterval(60)), "About 2 minutes left")
         XCTAssertEqual(SearchProgress.describe(seconds: 20), "Less than a minute left")
         XCTAssertEqual(SearchProgress.describe(seconds: 7_300), "About 2 hours left")

@@ -51,6 +51,39 @@ final class NewStepsTests: XCTestCase {
                        "c a/b.txt", "no more folders than there are; a slash is left for validation to refuse")
     }
 
+    /// Folder names come out as stored (NFC here), not as URL decomposes them, like the {parent} token.
+    func testFolderNamesKeepTheirStoredForm() {
+        let nfdPath = "/Users/me/Ka\u{308}rt/A\u{30A}re/img.jpg"
+        let item = FileItemFixtures.item(nfdPath, parentName: "\u{C5}re")
+        let pipeline = Pipeline(steps: [RenameStep(kind: .insertValue(.folders(levels: 2, separator: "-"), at: .start, separator: " "))])
+        let result = PipelineEngine.apply(pipeline, to: [item], context: context())[0].newName
+        XCTAssertEqual(Array(result.unicodeScalars), Array("K\u{E4}rt-\u{C5}re img.jpg".unicodeScalars))
+    }
+
+    /// Damaged settings never crash the preview: values out of range are kept within the limits.
+    func testOutOfRangeValuesAreClamped() {
+        XCTAssertEqual(name(.insertValue(.random(.digits, length: -1), at: .end, separator: "_")).count, "IMG_1_0.jpg".count)
+        XCTAssertEqual(name(.insertValue(.random(.digits, length: 1_000_000_000), at: .end, separator: "")).count,
+                       "IMG_1.jpg".count + StepLimits.randomLength.upperBound)
+        XCTAssertEqual(name(.insertValue(.folders(levels: -3, separator: "-"), at: .start, separator: " ")), "Day 1 IMG_1.jpg")
+    }
+
+    /// Nothing to insert (a file at the top of a volume has no folder) leaves the name, with a warning.
+    func testAnEmptyValueAddsNoSeparator() {
+        let proposal = run(.insertValue(.folders(levels: 1, separator: "-"), at: .start, separator: " - "), on: "/file.txt")
+        XCTAssertEqual(proposal.newName, "file.txt")
+        XCTAssertEqual(proposal.warnings, ["No folder name for “file.txt”."])
+    }
+
+    func testSeparatorsFaceTheText() {
+        let value = InsertValue.insert
+        XCTAssertEqual(value("X", "_", .index(99), "abc"), "abc_X", "past the end is the end")
+        XCTAssertEqual(value("X", "_", .index(1), "abc"), "aX_bc")
+        XCTAssertEqual(value("X", "_", .afterText("q"), ""), "", "no anchor in empty text")
+        XCTAssertEqual(value("X", "_", .beforeText("q"), "abc"), "abc")
+        XCTAssertEqual(value("X", "_", .start, ""), "X")
+    }
+
     func testInsertRandomValues() {
         let digits = name(.insertValue(.random(.digits, length: 6), at: .end, separator: "_"))
         XCTAssertTrue(digits.wholeMatch(of: /IMG_1_\d{6}\.jpg/) != nil, digits)

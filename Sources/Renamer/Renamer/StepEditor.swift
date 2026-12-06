@@ -241,7 +241,8 @@ private struct InsertValueEditor: View {
             Picker("Format", selection: Binding(get: { Self.dateFormats.contains(format) ? format : "" },
                                                 set: { if !$0.isEmpty { value = .date(source, format: $0) } })) {
                 ForEach(Self.dateFormats, id: \.self) { Text(Self.example($0)).tag($0) }
-                Text("Custom").tag("")
+                // Only names a format typed below; there is nothing to choose.
+                if !Self.dateFormats.contains(format) { Text("Custom (typed below)").tag("") }
             }
             TextField("Format", text: Binding(get: { format }, set: { value = .date(source, format: $0) }),
                       prompt: Text("yyyy-MM-dd"))

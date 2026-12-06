@@ -26,17 +26,17 @@ struct SelectionBar: View {
             Button("Apply to Identical Groups") { model.applyRules(to: nil) }
                 .help("Choose every file but the kept one in each identical group. Likely-related groups are left alone.")
             Button("Clear") { model.clearSelection() }
-                .disabled(model.selected.isEmpty)
+                .disabled(model.shownSelection.isEmpty)
             Spacer(minLength: 8)
             Text(chosenSummary).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
             Menu("More") {
                 Button("Delete Permanently…", role: .destructive) { requestRemoval(true) }
             }
             .fixedSize()
-            .disabled(model.selected.isEmpty)
+            .disabled(model.shownSelection.isEmpty)
             Button("Move to Trash…") { requestRemoval(false) }
                 .buttonStyle(.borderedProminent)
-                .disabled(model.selected.isEmpty)
+                .disabled(model.shownSelection.isEmpty)
                 .help("Shows a summary first (⌘⌫)")
         }
         .disabled(model.isRemoving)
@@ -45,9 +45,11 @@ struct SelectionBar: View {
     }
 
     private var chosenSummary: String {
-        let count = model.selected.count
-        guard count > 0 else { return "Nothing chosen" }
-        return "\(count) chosen · up to \(DuplicateGroup.bytes(model.selectedSize)) freed"
+        let count = model.shownSelection.count
+        let hidden = model.hiddenSelectionCount
+        let note = hidden == 0 ? "" : " · \(hidden) more in hidden groups, not removed"
+        guard count > 0 else { return "Nothing chosen" + note }
+        return "\(count) chosen · up to \(DuplicateGroup.bytes(model.selectedSize)) freed" + note
     }
 
     private var primaryRule: Binding<SelectionRule> {

@@ -363,8 +363,10 @@ groups are never ticked for you, because their files aren't proven copies: use A
 Group, or tick files yourself. The bar shows how many files are chosen and up to how much space
 that frees. The rules are remembered.
 
-**Move to the Trash.** Move to Trash… (⌘⌫) shows a summary first: every file with its full path and
-size, files that aren't identical copies under "Not identical, chosen by you", files in protected
+**Move to the Trash.** Only files chosen in the groups shown are removed: a file chosen in a group
+that a filter hides stays where it is (the bar counts it apart). Move to Trash… (⌘⌫) shows a
+summary first: every file with its full path and size, files that aren't identical copies under
+"Not identical, chosen by you", files in protected
 folders that can't be removed and why, and the space freed. If every file of a group is ticked,
 you confirm that separately. Each file is checked again just before it goes: one that was changed,
 replaced or removed since the search is left alone and reported. A file is never deleted instead

@@ -28,7 +28,7 @@ struct DuplicatesView: View {
         .sheet(item: $removal) { request in
             RemovalConfirmation(request: request, confirm: { confirm(request) }, cancel: { removal = nil })
         }
-        .focusedSceneValue(\.canRemoveDuplicates, model.result != nil && !model.selected.isEmpty && !model.isRemoving)
+        .focusedSceneValue(\.canRemoveDuplicates, model.result != nil && !model.shownSelection.isEmpty && !model.isRemoving)
         .onReceive(NotificationCenter.default.publisher(for: .trashDuplicatesCommand)) { _ in requestRemoval(permanently: false) }
         .onReceive(NotificationCenter.default.publisher(for: .deleteDuplicatesCommand)) { _ in requestRemoval(permanently: true) }
     }
@@ -36,7 +36,7 @@ struct DuplicatesView: View {
     // MARK: Removing
 
     private func requestRemoval(permanently: Bool) {
-        guard model.result != nil, !model.selected.isEmpty, !model.isRemoving else { return }
+        guard model.result != nil, !model.shownSelection.isEmpty, !model.isRemoving else { return }
         removal = RemovalRequest(plan: model.removalPlan(), permanently: permanently)
     }
 

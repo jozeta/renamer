@@ -31,19 +31,21 @@ struct SearchProgress: Equatable {
     }
 
     let stages: [Stage]
-    let started: Date
     private(set) var current: Stage = .collecting
     private(set) var fraction: Double = 0
     private(set) var detail = ""
+    /// When the first stage with counts began, and how far the bar was then: listing folders has no
+    /// count to go by, so the time left is estimated from what came after.
+    private var measuredSince: Date?
+    private var measuredFrom = 0.0
 
-    init(options: DuplicateScanOptions, started: Date = Date()) {
+    init(options: DuplicateScanOptions) {
         var stages: [Stage] = [.collecting]
         if options.findExact { stages.append(.hashing) }
         if options.findSimilarImages { stages.append(.images) }
         if options.findSimilarNames { stages.append(.names) }
         stages.append(.grouping)
         self.stages = stages
-        self.started = started
     }
 
     /// "2 of 4: Comparing contents".
@@ -55,7 +57,7 @@ struct SearchProgress: Equatable {
         detail = "\(Self.count(found)) \(found == 1 ? "file" : "files") found"
     }
 
-    mutating func stage(_ stage: ScanStage) {
+    mutating func stage(_ stage: ScanStage, now: Date = Date()) {
         let next: Stage = switch stage {
         case .collecting: .collecting
         case .hashing: .hashing
@@ -67,6 +69,7 @@ struct SearchProgress: Equatable {
         current = next
         detail = ""
         advance(within: 0)
+        if measuredSince == nil, next != .collecting { (measuredSince, measuredFrom) = (now, fraction) }
     }
 
     mutating func update(_ progress: HashProgress) {
@@ -86,11 +89,13 @@ struct SearchProgress: Equatable {
         advance(within: within)
     }
 
-    /// "About 2 minutes left", once there is enough to go on (3 seconds and 5 % in).
+    /// "About 2 minutes left", once there is enough to go on (3 seconds and 5 % into the measured stages).
     func timeLeft(now: Date = Date()) -> String? {
-        let elapsed = now.timeIntervalSince(started)
-        guard elapsed >= 3, fraction >= 0.05, fraction < 1 else { return nil }
-        return Self.describe(seconds: elapsed * (1 - fraction) / fraction)
+        guard let measuredSince, fraction < 1 else { return nil }
+        let elapsed = now.timeIntervalSince(measuredSince)
+        let done = fraction - measuredFrom
+        guard elapsed >= 3, done >= 0.05 else { return nil }
+        return Self.describe(seconds: elapsed * (1 - fraction) / done)
     }
 
     static func describe(seconds: Double) -> String {

@@ -60,8 +60,11 @@ extension TextOperations {
         return text.replacingCharacters(in: first...first, with: String(text[first]).uppercased(with: locale))
     }
 
+    /// The word in lower case with its first character upper case; "2nd" stays "2nd".
     private static func capitalised(_ word: String) -> String {
-        upperFirstLetter(word.lowercased(with: locale))
+        let lowered = word.lowercased(with: locale)
+        guard let first = lowered.first, first.isLetter else { return lowered }
+        return String(first).uppercased(with: locale) + lowered.dropFirst()
     }
 
     /// Title case word by word, keeping separators: small words lower (not first or last), words in
@@ -84,7 +87,7 @@ extension TextOperations {
                 continue
             }
             let lowered = word.lowercased(with: locale)
-            runs[index].text = !isEdge && smallWords.contains(lowered) ? lowered : upperFirstLetter(lowered)
+            runs[index].text = !isEdge && smallWords.contains(lowered) ? lowered : capitalised(lowered)
         }
         return runs.map(\.text).joined()
     }

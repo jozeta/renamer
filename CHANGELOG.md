@@ -15,6 +15,8 @@ All notable changes to renamer are listed here, newest first.
   the time left.
 - Duplicates: search only some kinds of file (images, videos, audio, documents, archives, other)
   or extensions, and filter the results by kind without a new search.
+- Duplicates: only files chosen in the groups shown are removed; files chosen in groups a filter
+  hides stay, and the bar says how many.
 - Fixed: the app used a full processor core while idle, which made it slow and kept the window and
   the divider from staying where they were dragged. Both now resize freely, and the side panes can
   be made wider (up to 720 points).

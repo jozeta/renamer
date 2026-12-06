@@ -17,15 +17,19 @@ public struct DuplicateScanOptions: Codable, Sendable, Equatable {
     public var imageAlgorithm: PerceptualAlgorithm = .dct
     /// Only files of these kinds are searched (with `extensions`); both empty means every file.
     public var kinds: Set<FileKind> = []
-    /// Extra extensions to search, lower case without a dot ("jpg"); cleaned when set.
+    /// Extra extensions to search, lower case without a dot ("jpg", "tar.gz"); cleaned when set or loaded.
     public var extensions: [String] = [] {
         didSet {
-            var seen = Set<String>()
-            let cleaned = extensions
-                .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() }
-                .filter { !$0.isEmpty && seen.insert($0).inserted }
+            let cleaned = Self.cleaned(extensions)
             if cleaned != extensions { extensions = cleaned }
         }
+    }
+
+    static func cleaned(_ extensions: [String]) -> [String] {
+        var seen = Set<String>()
+        return extensions
+            .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     public init() {}
@@ -34,7 +38,8 @@ public struct DuplicateScanOptions: Codable, Sendable, Equatable {
     public func includes(_ item: FileItem) -> Bool {
         guard !kinds.isEmpty || !extensions.isEmpty else { return true }
         if kinds.contains(FileKind.of(item)) { return true }
-        return extensions.contains((item.name as NSString).pathExtension.lowercased())
+        let name = item.name.lowercased()
+        return extensions.contains { name.hasSuffix("." + $0) }
     }
 
     /// Keys missing from settings saved by an earlier version keep their defaults.
@@ -51,7 +56,8 @@ public struct DuplicateScanOptions: Codable, Sendable, Equatable {
         findSimilarImages = try container.decode(.findSimilarImages, or: findSimilarImages)
         imageAlgorithm = try container.decode(.imageAlgorithm, or: imageAlgorithm)
         kinds = try container.decode(.kinds, or: kinds)
-        extensions = try container.decode(.extensions, or: extensions)
+        // didSet doesn't run in an initialiser, so clean what was saved here.
+        extensions = Self.cleaned(try container.decode(.extensions, or: extensions))
     }
 }
 

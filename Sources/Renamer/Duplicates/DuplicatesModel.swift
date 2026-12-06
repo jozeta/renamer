@@ -47,6 +47,8 @@ final class DuplicatesModel {
     private(set) var progress: SearchProgress?
     /// Shows only groups with a file of these kinds; empty shows all. A display filter: no new search.
     var kindFilter: Set<FileKind> = []
+    /// Each group's kinds of file, worked out once per result off the main thread.
+    private var groupKinds: [UUID: Set<FileKind>] = [:]
     /// Likely-related groups below this are hidden (the Settings value). Identical groups always show.
     var minimumScore: Int {
         get { settings.duplicateOptions.scoring.minimumScore }
@@ -61,7 +63,7 @@ final class DuplicatesModel {
     private(set) var isRemoving = false
 
     private let files: FileListModel
-    private let settings: AppSettings
+    fileprivate let settings: AppSettings
     private let history: HistoryModel
     private let cacheURL: URL?
     private var task: Task<Void, Never>?
@@ -102,7 +104,9 @@ final class DuplicatesModel {
 
     var visibleGroups: [DuplicateGroup] {
         (result?.groups ?? []).filter { group in
-            guard kindFilter.isEmpty || group.files.contains(where: { kindFilter.contains(FileKind.of($0)) }) else { return false }
+            guard kindFilter.isEmpty || !(groupKinds[group.id] ?? Self.kinds(of: group)).isDisjoint(with: kindFilter) else {
+                return false
+            }
             switch filter {
             case .all: break
             case .identical: guard group.kind == .identical || group.kind == .emptyFiles else { return false }
@@ -159,8 +163,7 @@ final class DuplicatesModel {
             }
             let cache = self?.cache
             for await event in DuplicateScan(options: options, cache: cache).run(items) {
-                guard let self, self.generation == current else { return }
-                self.handle(event)
+                guard let self, await self.handle(event, generation: current) else { return }
             }
             // Once the result is shown, forget files that no longer exist, so the cache doesn't only grow.
             if let cache { Task.detached(priority: .background) { cache.removeMissing() } }
@@ -240,33 +243,6 @@ final class DuplicatesModel {
 
     func clearSelection() { selected = [] }
 
-    /// The selected files' total size, each file once.
-    var selectedSize: Int64 { Selection.size(of: selected, in: result?.groups ?? []) }
-
-    /// What removing the selection would do, for the confirmation summary.
-    func removalPlan() -> RemovalPlan {
-        let groups = result?.groups ?? []
-        var byURL: [URL: FileItem] = [:]
-        for group in groups { for file in group.files where selected.contains(file.url) { byURL[file.url] = file } }
-        let chosen = byURL.values.sorted { $0.url.path < $1.url.path }
-        let protected = settings.protectedPaths
-        var items: [FileItem] = [], blocked: [RemovalPlan.Blocked] = []
-        for item in chosen {
-            let rule = protected.protection(for: item.url).flatMap { $0.kind == .deny ? $0 : nil }
-                ?? protected.protectedDescendant(of: item.url)
-            if let rule {
-                blocked.append(RemovalPlan.Blocked(item: item, reason: FileOperationError.protected(rule).message))
-            } else {
-                items.append(item)
-            }
-        }
-        let identical = Set(groups.filter { $0.kind == .identical }.flatMap { $0.files.map(\.url) })
-        return RemovalPlan(items: items, blocked: blocked,
-                           chosenNotIdentical: items.filter { !identical.contains($0.url) },
-                           wholeGroups: groups.filter { group in group.files.allSatisfy { selected.contains($0.url) } },
-                           size: items.reduce(0) { $0 + $1.size })
-    }
-
     /// Removes the confirmed files, then takes them out of the result and the Renamer list.
     func remove(_ plan: RemovalPlan, permanently: Bool) async -> RemovalOutcome {
         isRemoving = true
@@ -279,7 +255,11 @@ final class DuplicatesModel {
         }.map { plan.items[$0].url })
         selected.subtract(gone)
         // Only the result the removal was planned from (Cancel or a new scan replaces it).
-        if let result, generation == started { phase = .finished(result.removing(gone)) }
+        if let result, generation == started {
+            let remaining = result.removing(gone)
+            groupKinds = await Task.detached { Self.kinds(in: remaining) }.value
+            phase = .finished(remaining)
+        }
         files.replace(Dictionary(gone.map { ($0.path, FileItem?.none) }) { first, _ in first })
         return outcome
     }
@@ -328,8 +308,52 @@ struct RemovalPlan {
 }
 
 extension DuplicatesModel {
+    /// The chosen files in the groups shown: only these are removed.
+    var shownSelection: Set<URL> {
+        guard !selected.isEmpty else { return [] }
+        return selected.intersection(visibleGroups.lazy.flatMap { $0.files.map(\.url) })
+    }
+
+    /// Chosen files only in groups a filter hides: they stay chosen, but aren't removed or counted.
+    var hiddenSelectionCount: Int { selected.count - shownSelection.count }
+
+    /// The shown chosen files' total size, each file once.
+    var selectedSize: Int64 { Selection.size(of: shownSelection, in: visibleGroups) }
+
+    /// What removing the chosen files shown would do, for the confirmation summary.
+    func removalPlan() -> RemovalPlan {
+        let groups = visibleGroups
+        let selected = shownSelection
+        var byURL: [URL: FileItem] = [:]
+        for group in groups { for file in group.files where selected.contains(file.url) { byURL[file.url] = file } }
+        let chosen = byURL.values.sorted { $0.url.path < $1.url.path }
+        let protected = settings.protectedPaths
+        var items: [FileItem] = [], blocked: [RemovalPlan.Blocked] = []
+        for item in chosen {
+            let rule = protected.protection(for: item.url).flatMap { $0.kind == .deny ? $0 : nil }
+                ?? protected.protectedDescendant(of: item.url)
+            if let rule {
+                blocked.append(RemovalPlan.Blocked(item: item, reason: FileOperationError.protected(rule).message))
+            } else {
+                items.append(item)
+            }
+        }
+        let identical = Set(groups.filter { $0.kind == .identical }.flatMap { $0.files.map(\.url) })
+        return RemovalPlan(items: items, blocked: blocked,
+                           chosenNotIdentical: items.filter { !identical.contains($0.url) },
+                           wholeGroups: groups.filter { group in group.files.allSatisfy { selected.contains($0.url) } },
+                           size: items.reduce(0) { $0 + $1.size })
+    }
+
     /// Follows a running search: its phase, the progress bar, and the result with the rules applied.
-    fileprivate func handle(_ event: DuplicateScanEvent) {
+    /// False when a newer search or Cancel took over.
+    fileprivate func handle(_ event: DuplicateScanEvent, generation current: Int) async -> Bool {
+        guard generation == current else { return false }
+        if case let .finished(result) = event {
+            let kinds = await Task.detached { Self.kinds(in: result) }.value
+            guard generation == current else { return false }
+            groupKinds = kinds
+        }
         switch event {
         case .stage(let stage):
             phase = .scanning(stage, nil)
@@ -342,5 +366,14 @@ extension DuplicatesModel {
             phase = .finished(result)
             applyRules(to: nil)
         }
+        return true
+    }
+
+    nonisolated static func kinds(of group: DuplicateGroup) -> Set<FileKind> {
+        Set(group.files.map(FileKind.of))
+    }
+
+    nonisolated static func kinds(in result: DuplicateResult) -> [UUID: Set<FileKind>] {
+        Dictionary(uniqueKeysWithValues: result.groups.map { ($0.id, kinds(of: $0)) })
     }
 }

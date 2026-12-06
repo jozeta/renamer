@@ -91,25 +91,6 @@ final class DuplicatesModelTests: XCTestCase {
         XCTAssertEqual(model.visibleGroups.map(\.kind), [.identical], "identical groups always show")
     }
 
-    /// The results can be narrowed to kinds of file without a new search; none chosen shows all.
-    func testResultsCanBeFilteredByKind() async throws {
-        try write("a.txt", "same")
-        try write("b.txt", "same")
-        try write("holiday photo.jpg", "one")
-        try write("holiday photo (1).jpg", "two")
-        model.folders = [folder]
-        model.start()
-        await waitUntilDone()
-        model.kindFilter = [.image]
-        XCTAssertEqual(model.visibleGroups.map(\.kind), [.likelyRelated])
-        model.kindFilter = [.document]
-        XCTAssertEqual(model.visibleGroups.map(\.kind), [.identical])
-        model.kindFilter = [.video]
-        XCTAssertTrue(model.visibleGroups.isEmpty)
-        model.kindFilter = []
-        XCTAssertEqual(Set(model.visibleGroups.map(\.kind)), [.identical, .likelyRelated])
-    }
-
     /// In a group that isn't identical, new rules choose nothing new, but the file they now keep is
     /// never left chosen.
     func testChangingTheRulesUnchoosesTheNewKeeperInRelatedGroups() async throws {
@@ -268,5 +249,51 @@ final class DuplicatesModelTests: XCTestCase {
         let json = folder.appendingPathComponent("report.json")
         try await model.exportReport(.json, to: json)
         XCTAssertNotNil(try JSONSerialization.jsonObject(with: Data(contentsOf: json)))
+    }
+}
+
+// MARK: - File kinds
+
+extension DuplicatesModelTests {
+    /// Only what is on screen is removed: files chosen in groups a filter hides stay, and are counted apart.
+    func testRemovingLeavesFilesInHiddenGroups() async throws {
+        try write("a.txt", "same text")
+        try write("b.txt", "same text")
+        try write("a.jpg", "same picture")
+        try write("b.jpg", "same picture")
+        settings.duplicateOptions.findSimilarNames = false // only the two identical groups
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        XCTAssertEqual(model.selected.count, 2, "one copy chosen in each identical group")
+        model.kindFilter = [.image]
+        let plan = model.removalPlan() // blocked: temporary folders are protected by default
+        XCTAssertEqual((plan.items + plan.blocked.map(\.item)).map { ($0.name as NSString).pathExtension }, ["jpg"])
+        XCTAssertEqual(model.shownSelection.count, 1)
+        XCTAssertEqual(model.hiddenSelectionCount, 1)
+        XCTAssertEqual(model.selectedSize, Int64("same picture".utf8.count))
+        model.kindFilter = []
+        let all = model.removalPlan()
+        XCTAssertEqual(all.items.count + all.blocked.count, 2)
+        XCTAssertEqual(model.hiddenSelectionCount, 0)
+    }
+
+    /// The results can be narrowed to kinds of file without a new search; none chosen shows all.
+    func testResultsCanBeFilteredByKind() async throws {
+        try write("a.txt", "same")
+        try write("b.txt", "same")
+        try write("holiday photo.jpg", "one")
+        try write("holiday photo (1).jpg", "two")
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        model.kindFilter = [.image]
+        XCTAssertEqual(model.visibleGroups.map(\.kind), [.likelyRelated])
+        model.kindFilter = [.document]
+        XCTAssertEqual(model.visibleGroups.map(\.kind), [.identical])
+        model.kindFilter = [.video]
+        XCTAssertTrue(model.visibleGroups.isEmpty)
+        model.kindFilter = []
+        XCTAssertEqual(Set(model.visibleGroups.map(\.kind)), [.identical, .likelyRelated])
     }
 }

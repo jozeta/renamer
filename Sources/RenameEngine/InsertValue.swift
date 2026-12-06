@@ -118,11 +118,18 @@ public enum InsertValue: Codable, Sendable, Equatable {
             guard let date else { return (nil, source == .exifTaken ? "EXIF date" : source.label) }
             return (Self.format(date, format, context), nil)
         case let .folders(levels, separator):
-            let folders = item.url.deletingLastPathComponent().pathComponents.filter { $0 != "/" }
-            return (folders.suffix(levels).joined(separator: separator), nil)
+            // URL decomposes names (NFD): the nearest folder is its stored name, the ones above are
+            // precomposed, as Finder and most apps store them.
+            let above = item.url.deletingLastPathComponent().deletingLastPathComponent().pathComponents
+                .filter { $0 != "/" }.map(\.precomposedStringWithCanonicalMapping)
+            let folders = (above + [item.parentName]).filter { !$0.isEmpty }
+            let count = min(max(levels, StepLimits.folderLevels.lowerBound), StepLimits.folderLevels.upperBound)
+            guard item.url.deletingLastPathComponent().path != "/", !folders.isEmpty else { return (nil, "folder name") }
+            return (folders.suffix(count).joined(separator: separator), nil)
         case let .random(characters, length):
             let pool = characters.pool
-            return (String((0..<length).map { _ in pool[random.next(below: pool.count)] }), nil)
+            let count = min(max(length, StepLimits.randomLength.lowerBound), StepLimits.randomLength.upperBound)
+            return (String((0..<count).map { _ in pool[random.next(below: pool.count)] }), nil)
         case let .guid(short, uppercase):
             var bytes = (0..<16).map { _ in UInt8(truncatingIfNeeded: random.next()) }
             bytes[6] = bytes[6] & 0x0F | 0x40 // version 4
@@ -164,7 +171,11 @@ public enum InsertValue: Codable, Sendable, Equatable {
 
     /// Joins the value to the text with `separator` on the side that faces the text.
     static func insert(_ value: String, separator: String, at position: InsertPosition, in text: String) -> String {
+        if case let .afterText(anchor) = position, anchor.isEmpty || !text.contains(anchor) { return text }
+        if case let .beforeText(anchor) = position, anchor.isEmpty || !text.contains(anchor) { return text }
         guard !text.isEmpty else { return value }
+        var position = position
+        if case let .index(index) = position, index >= text.count { position = .end }
         let piece: String = switch position {
         case .end, .afterText: separator + value
         case .start, .index, .beforeText: value + separator

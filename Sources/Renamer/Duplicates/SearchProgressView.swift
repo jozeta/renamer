@@ -7,8 +7,8 @@ struct SearchProgressView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(progress.label)
-                .font(.title3.weight(.semibold))
+            LGStateView(.loading, title: progress.label)
+                .frame(maxHeight: 180)
             Group {
                 if progress.current == .collecting {
                     // How many files there are isn't known until the folders are listed.
