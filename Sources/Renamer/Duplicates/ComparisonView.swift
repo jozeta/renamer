@@ -26,11 +26,18 @@ struct ComparisonView: View {
             groupActions
             Table(group.files) {
                 TableColumn("Remove") { item in
-                    Toggle("Remove \(item.name)", isOn: Binding(get: { model.isSelected(item.url) },
-                                                                set: { _ in model.toggle(item.url) }))
-                        .labelsHidden()
-                        .disabled(model.isRemoving)
-                        .help(model.isSelected(item.url) ? "Will be removed" : "Will be kept")
+                    if let reason = model.lockReason(item.url) {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.secondary)
+                            .help(reason)
+                            .accessibilityLabel("Locked: \(reason)")
+                    } else {
+                        Toggle("Remove \(item.name)", isOn: Binding(get: { model.isSelected(item.url) },
+                                                                    set: { _ in model.toggle(item.url) }))
+                            .labelsHidden()
+                            .disabled(model.isRemoving)
+                            .help(model.isSelected(item.url) ? "Will be removed" : "Will be kept")
+                    }
                 }
                 .width(54)
                 TableColumn("Name") { item in
@@ -47,7 +54,7 @@ struct ComparisonView: View {
                 }
                 .width(min: 140, ideal: 200)
                 TableColumn("Folder") { item in
-                    Text(item.url.deletingLastPathComponent().path)
+                    Text(model.folderLabel(item.url))
                         .lineLimit(1).truncationMode(.head).foregroundStyle(.secondary)
                 }
                 .width(min: 80, ideal: 130)

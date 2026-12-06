@@ -86,7 +86,9 @@ struct DuplicatesView: View {
                             Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
                             Text(folder.path).lineLimit(1).truncationMode(.middle)
                             Spacer()
+                            FolderLockButton(folder: folder, model: model)
                             Button {
+                                model.setLocked(folder, false)
                                 model.folders.removeAll { $0 == folder }
                             } label: {
                                 Image(systemName: "minus.circle")
@@ -207,6 +209,12 @@ struct DuplicatesView: View {
             .pickerStyle(.segmented)
             .fixedSize()
             KindFilterMenu(kinds: $model.kindFilter)
+            if model.searchedFolders.count > 1 {
+                Toggle("Between folders only", isOn: $model.betweenFolders)
+                    .toggleStyle(.checkbox)
+                    .fixedSize()
+                    .help("Show only matches between different folders of the search, not copies inside one folder")
+            }
             Stepper("From score \(model.minimumScore)", value: $model.minimumScore, in: 50...99)
                 .monospacedDigit()
                 .fixedSize()
