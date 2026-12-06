@@ -5,6 +5,7 @@ import RenameEngine
 
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    let duplicates: DuplicatesModel
 
     var body: some View {
         TabView {
@@ -12,7 +13,7 @@ struct SettingsView: View {
                 .tabItem { Label("Scanning", systemImage: "folder.badge.gearshape") }
             RenamerSettings(settings: settings)
                 .tabItem { Label("Renamer", systemImage: "character.cursor.ibeam") }
-            DuplicatesSettings(settings: settings)
+            DuplicatesSettings(settings: settings, duplicates: duplicates)
                 .tabItem { Label("Duplicates", systemImage: "square.on.square") }
             SafetySettings(settings: settings)
                 .tabItem { Label("Safety", systemImage: "lock.shield") }

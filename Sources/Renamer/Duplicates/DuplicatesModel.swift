@@ -85,6 +85,16 @@ final class DuplicatesModel {
     let settings: AppSettings
     private let history: HistoryModel
     private let cacheURL: URL?
+    /// Matches marked "not duplicates", left out of every result. Changed through `dismiss` and
+    /// `forgetIgnored` (DuplicatesModel+Ignored.swift).
+    var ignored = IgnoredMatches()
+    /// Why the saved list couldn't be read or saved, once.
+    var ignoredWarning: String?
+    /// Groups of the current result hidden or split because of `ignored`.
+    var hiddenByIgnore = 0
+    let ignoredFile: AppDataFile?
+    var loadTask: Task<Void, Never>?
+    var saveTask: Task<Void, Never>?
     /// Whether a file's drive has a Trash (replaced in tests).
     var trashCheck: @Sendable (URL) -> Bool = { FileOperations.hasTrash(for: $0) }
     private var task: Task<Void, Never>?
@@ -92,12 +102,15 @@ final class DuplicatesModel {
     /// Opened on the first scan and shared by every later one, so scans never compete for the file.
     private var cache: HashCache?
 
+    /// - Parameter ignoredFile: where the "not duplicates" list is kept; nil keeps it in memory only.
     init(files: FileListModel, settings: AppSettings, history: HistoryModel,
-         cacheURL: URL? = DuplicatesModel.defaultCacheURL) {
+         cacheURL: URL? = DuplicatesModel.defaultCacheURL, ignoredFile: AppDataFile? = nil) {
         self.files = files
         self.settings = settings
         self.history = history
         self.cacheURL = cacheURL
+        self.ignoredFile = ignoredFile
+        loadIgnored()
     }
 
     static var defaultCacheURL: URL? {
@@ -180,6 +193,7 @@ final class DuplicatesModel {
                     }
                 }
             }
+            await self?.loadTask?.value
             if self?.cache == nil {
                 let opened = await Task.detached { cacheURL.flatMap { try? HashCache(url: $0) } }.value
                 if self?.cache == nil { self?.cache = opened }
@@ -269,6 +283,9 @@ final class DuplicatesModel {
 
     /// Takes locked files out of the selection (after a folder was locked).
     func unchooseLocked() { selected = selected.filter { !isLocked($0) } }
+
+    /// Takes these files out of the selection.
+    func unchoose(_ urls: [URL]) { selected.subtract(urls) }
 
     /// Removes the confirmed files, then takes them out of the result and the Renamer list.
     func remove(_ plan: RemovalPlan, permanently: Bool) async -> RemovalOutcome {

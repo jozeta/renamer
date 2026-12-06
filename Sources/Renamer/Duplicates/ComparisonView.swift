@@ -74,6 +74,10 @@ struct ComparisonView: View {
             .contextMenu(forSelectionType: FileItem.ID.self) { urls in
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(Array(urls)) }
                     .disabled(urls.isEmpty)
+                if urls.count == 1, let url = urls.first {
+                    Button("Not a Duplicate of the Others") { model.dismiss(url, in: group) }
+                        .disabled(model.isRemoving)
+                }
             } primaryAction: { urls in
                 NSWorkspace.shared.activateFileViewerSelecting(Array(urls))
             }
@@ -108,6 +112,8 @@ struct ComparisonView: View {
                       : "These files aren't identical. Choose every file but the one the rules keep, in this group only.")
             Button("Invert") { model.invert(group) }
                 .help("Swap chosen and kept files. At least one file stays.")
+            Button("Not Duplicates") { model.dismiss(group) }
+                .help("Hide this group, now and in later searches. Settings → Duplicates lists what you hid.")
         }
         .disabled(model.isRemoving)
     }

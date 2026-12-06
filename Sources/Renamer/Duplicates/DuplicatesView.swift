@@ -233,9 +233,11 @@ struct DuplicatesView: View {
 
     private func summary(_ result: DuplicateResult) -> String {
         let groups = model.visibleGroups.count
+        let hidden = model.hiddenByIgnore
         return "\(groups) \(groups == 1 ? "group" : "groups") · \(result.filesCompared) files compared · "
             + (result.potentialSaving > 0 ? "up to \(DuplicateGroup.bytes(result.potentialSaving)) in identical copies"
                 : "no identical copies")
+            + (hidden > 0 ? " · \(hidden) \(hidden == 1 ? "group" : "groups") hidden as not duplicates" : "")
     }
 
     @ToolbarContentBuilder

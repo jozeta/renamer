@@ -57,7 +57,7 @@ struct RenamerApp: App {
         }
 
         Settings {
-            SettingsView(settings: settings)
+            SettingsView(settings: settings, duplicates: workspace.duplicates)
         }
 
         Window("About renamer", id: "about") {

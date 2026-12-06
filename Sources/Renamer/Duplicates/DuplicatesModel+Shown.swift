@@ -65,13 +65,16 @@ extension DuplicatesModel {
         let groups: [DuplicateGroup]
         let kinds: [UUID: Set<FileKind>]
         let protected: [URL: String]
+        let hiddenByIgnore: Int
     }
 
     func shown(of result: DuplicateResult) async -> Shown {
         let scope = betweenFolders && searchedFolders.count > 1 ? FolderScope(roots: searchedFolders) : nil
         let paths = settings.protectedPaths
+        let ignored = ignored
         return await Task.detached(priority: .userInitiated) {
-            let groups = scope?.betweenFolders(result.groups) ?? result.groups
+            let (unignored, hidden) = ignored.apply(to: result.groups)
+            let groups = scope?.betweenFolders(unignored) ?? unignored
             var protected: [URL: String] = [:]
             for group in groups {
                 for file in group.files where protected[file.url] == nil {
@@ -80,7 +83,7 @@ extension DuplicatesModel {
                     }
                 }
             }
-            return Shown(groups: groups, kinds: Self.kinds(in: groups), protected: protected)
+            return Shown(groups: groups, kinds: Self.kinds(in: groups), protected: protected, hiddenByIgnore: hidden)
         }.value
     }
 
@@ -88,5 +91,6 @@ extension DuplicatesModel {
         shownGroups = shown.groups
         groupKinds = shown.kinds
         protectedReasons = shown.protected
+        hiddenByIgnore = shown.hiddenByIgnore
     }
 }

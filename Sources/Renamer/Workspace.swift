@@ -18,6 +18,7 @@ final class Workspace {
         files = FileListModel()
         history = HistoryModel(store: HistoryStore(), files: files)
         renamer = RenamerModel(files: files, settings: settings, history: history)
-        duplicates = DuplicatesModel(files: files, settings: settings, history: history)
+        duplicates = DuplicatesModel(files: files, settings: settings, history: history,
+                                     ignoredFile: DuplicatesModel.defaultIgnoredFile)
     }
 }
