@@ -141,7 +141,8 @@ public enum PresetCodec {
             if case let .index(index) = position, !StepLimits.position.contains(index) { return "the position is out of range." }
         case let .number(options):
             guard StepLimits.start.contains(options.start), StepLimits.increment.contains(options.increment),
-                  StepLimits.padding.contains(options.padding) else { return "the numbering is out of range." }
+                  StepLimits.padding.contains(options.padding), StepLimits.repeatEach.contains(options.repeatEach),
+                  StepLimits.restartAfter.contains(options.restartAfter) else { return "the numbering is out of range." }
         case let .regex(options), let .regexExtract(options):
             if !options.pattern.isEmpty, let error = RegexStep.validate(options) { return error.message }
         case let .insertValue(value, position, _):

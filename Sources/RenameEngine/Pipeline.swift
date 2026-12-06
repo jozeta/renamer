@@ -209,7 +209,9 @@ public enum PipelineEngine {
             }
             return InsertValue.insert(inserted, separator: separator, at: position, in: text)
         case let .number(options):
-            let number = options.text(at: numberIndex(options))
+            let rendered = options.render(at: numberIndex(options))
+            if let warning = rendered.warning { warnings.append(warning) }
+            let number = rendered.text
             return options.position == .prefix ? number + options.separator + text : text + options.separator + number
         default:
             return TextOperations.apply(step.kind, to: text)

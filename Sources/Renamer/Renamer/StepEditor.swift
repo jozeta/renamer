@@ -357,22 +357,6 @@ private struct RegexEditor: View {
     }
 }
 
-private struct NumberEditor: View {
-    @Binding var options: NumberOptions
-
-    var body: some View {
-        Stepper("Start at \(options.start)", value: $options.start, in: StepLimits.start)
-        Stepper("Step \(options.increment)", value: $options.increment, in: StepLimits.increment)
-        Stepper("Digits: \(options.padding) (\(options.text(at: 0)))", value: $options.padding, in: StepLimits.padding)
-        Picker("Position", selection: $options.position) {
-            Text("After the name").tag(NumberPosition.suffix)
-            Text("Before the name").tag(NumberPosition.prefix)
-        }
-        TextField("Separator", text: $options.separator, prompt: Text("none"))
-        Toggle("Start again in each folder", isOn: $options.resetPerFolder)
-    }
-}
-
 /// The tokens a template can use.
 private struct TokenHelp: View {
     private let rows: [(String, String)] = [

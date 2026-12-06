@@ -159,6 +159,10 @@ public enum StepLimits {
     public static let start = -1_000_000...1_000_000
     public static let increment = -1_000...1_000
     public static let padding = 1...10
+    /// Times each number is used (Number step).
+    public static let repeatEach = 1...1_000
+    /// Numbers before starting again; 0 never.
+    public static let restartAfter = 0...100_000
     /// Folder names the Insert Folder step can use.
     public static let folderLevels = 1...5
     public static let randomLength = 1...32
