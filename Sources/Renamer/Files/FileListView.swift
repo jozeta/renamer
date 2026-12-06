@@ -135,11 +135,17 @@ struct FileListView: View {
             .width(min: 90, ideal: 150)
         }
         .onDeleteCommand(perform: removeSelected)
+        .quickLook({ selectedItems }, selection: selection)
         .contextMenu(forSelectionType: URL.self) { ids in
+            Button("Quick Look") { QuickLook.shared.toggle(rows.items.filter { ids.contains($0.url) }) }
+                .disabled(ids.isEmpty)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(Array(ids)) }
             Button("Remove from List") { model.remove(ids); selection.subtract(ids) }
         }
     }
+
+    /// The selected rows in list order.
+    private var selectedItems: [FileItem] { selection.isEmpty ? [] : rows.items.filter { selection.contains($0.url) } }
 
     private func chooseFiles() {
         let panel = NSOpenPanel()

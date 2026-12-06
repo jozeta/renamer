@@ -8,6 +8,8 @@ import DuplicateEngine
 struct ComparisonView: View {
     let group: DuplicateGroup
     @Bindable var model: DuplicatesModel
+    /// Rows selected in the table (for Quick Look), not the files chosen for removal.
+    @State private var selectedRows = Set<URL>()
 
     private var keeper: URL { model.keeper(of: group) }
     private var selectedHere: Int { group.files.filter { model.isSelected($0.url) }.count }
@@ -24,7 +26,7 @@ struct ComparisonView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             groupActions
-            Table(group.files) {
+            Table(group.files, selection: $selectedRows) {
                 TableColumn("Remove") { item in
                     if let reason = model.lockReason(item.url) {
                         Image(systemName: "lock.fill")
@@ -71,7 +73,10 @@ struct ComparisonView: View {
                 }
                 .width(min: 60, ideal: 140)
             }
+            .quickLook({ group.files.filter { selectedRows.contains($0.url) } }, selection: selectedRows)
             .contextMenu(forSelectionType: FileItem.ID.self) { urls in
+                Button("Quick Look") { QuickLook.shared.toggle(group.files.filter { urls.contains($0.url) }) }
+                    .disabled(urls.isEmpty)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(Array(urls)) }
                     .disabled(urls.isEmpty)
                 if urls.count == 1, let url = urls.first {

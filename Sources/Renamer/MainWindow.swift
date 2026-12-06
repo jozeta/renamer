@@ -55,6 +55,7 @@ struct MainWindow: View {
 
     var body: some View {
         handlingEvents(presentingSheets(layout))
+            .background(QuickLookHost())
     }
 
     private var layout: some View {
