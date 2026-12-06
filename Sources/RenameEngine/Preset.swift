@@ -128,6 +128,7 @@ public enum PresetCodec {
 
     /// Why a step can't be used, with the step editor's limits (`StepLimits`); nil when it can.
     static func problem(with step: RenameStep) -> String? {
+        if let problem = step.condition?.problem { return problem }
         switch step.kind {
         case let .removeRange(from, length):
             guard StepLimits.position.contains(from), StepLimits.length.contains(length) else {

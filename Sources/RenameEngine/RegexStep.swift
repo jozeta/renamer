@@ -99,6 +99,11 @@ public enum RegexStep {
             return result as String
         }
 
+        /// Whether the expression matches anywhere in the text.
+        func matches(_ text: String) throws(RegexError) -> Bool {
+            try !compiled.matches(in: text).isEmpty
+        }
+
         func extract(_ text: String) throws(RegexError) -> String {
             guard let match = try compiled.matches(in: text).first else { return text }
             let range = match.range(at: group)

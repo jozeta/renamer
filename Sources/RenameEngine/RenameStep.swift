@@ -81,12 +81,16 @@ public struct RenameStep: Codable, Sendable, Identifiable, Equatable {
     public var isEnabled: Bool
     public var target: StepTarget
     public var kind: Kind
+    /// Limits the step to some files; nil applies it to every file.
+    public var condition: StepCondition?
 
-    public init(id: UUID = UUID(), isEnabled: Bool = true, target: StepTarget = .name, kind: Kind) {
+    public init(id: UUID = UUID(), isEnabled: Bool = true, target: StepTarget = .name, kind: Kind,
+                condition: StepCondition? = nil) {
         self.id = id
         self.isEnabled = isEnabled
         self.target = target
         self.kind = kind
+        self.condition = condition
     }
 
     /// A short summary for the pipeline list.
@@ -171,6 +175,8 @@ public enum StepLimits {
     /// Which run of digits Renumber changes: 1–6 from the start, 0 the last.
     public static let renumberBlock = 0...6
     public static let renumberAmount = -1_000_000...1_000_000
+    /// Characters in a condition's text, pattern or extension list.
+    public static let conditionText = 1_000
     /// Folder names the Insert Folder step can use.
     public static let folderLevels = 1...5
     public static let randomLength = 1...32
