@@ -116,5 +116,11 @@ final class DuplicateScanTests: XCTestCase {
         let kept = DuplicateScan.notShownAsAlike(names, visual: visual, groups: groups)
         // a–b is a direct image pair; b–d scores no higher than their group; a–c is a strong match only by name.
         XCTAssertEqual(kept.map { [$0.first.lastPathComponent, $0.second.lastPathComponent] }, [["a.jpg", "c.jpg"]])
+
+        // An identical copy of a member isn't compared as an image, but it is shown with its twin's group.
+        let copy = item("a copy.jpg")
+        let twins = [DuplicateGroup(kind: .identical, files: [one, copy], score: 100, evidence: [])]
+        let withCopy = DuplicateScan.notShownAsAlike([pair(copy, two, 50)], visual: visual, groups: groups, identical: twins)
+        XCTAssertEqual(withCopy, [])
     }
 }

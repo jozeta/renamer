@@ -145,7 +145,8 @@ public struct DuplicateScan: Sendable {
             let named = files.filter { $0.size > 0 }
             let (pairs, blockWarnings) = Blocking().candidatePairs(named)
             warnings += blockWarnings
-            related = Self.notShownAsAlike(try score(pairs, of: named, metadata: knownMetadata), visual: visual, groups: visualGroups)
+            related = Self.notShownAsAlike(try score(pairs, of: named, metadata: knownMetadata), visual: visual, groups: visualGroups,
+                                           identical: identical)
         }
         send(.stage(.grouping))
         groups += visualGroups
@@ -157,15 +158,21 @@ public struct DuplicateScan: Sendable {
                                potentialSaving: saving, skippedPlaceholders: skipped)
     }
 
-    /// Name pairs not already shown as alike: a pair that looks alike is shown once, as visually similar
-    /// (its names are in its evidence). That is a direct image pair, or two files in one look-alike group
-    /// scoring at least as high (the neighbour cap may have left their own pair out). A group joined by a
-    /// weaker chain doesn't hide a stronger name match.
-    static func notShownAsAlike(_ related: [PairScore], visual: [PairScore], groups: [DuplicateGroup]) -> [PairScore] {
+    /// Name pairs not already shown as alike: a pair that looks alike is shown once, as visually similar.
+    /// That is a direct image pair (its names are in its evidence), or two files in one look-alike group
+    /// scoring at least as high (the neighbour cap may have left their own pair out; their name match is
+    /// then not shown). A group joined by a weaker chain doesn't hide a stronger name match. Identical
+    /// copies aren't compared as images; each counts as in its twin's look-alike group.
+    static func notShownAsAlike(_ related: [PairScore], visual: [PairScore], groups: [DuplicateGroup],
+                                identical: [DuplicateGroup] = []) -> [PairScore] {
         struct Key: Hashable { let first: URL, second: URL }
         let alike = Set(visual.flatMap { [Key(first: $0.first, second: $0.second), Key(first: $0.second, second: $0.first)] })
         var groupOf: [URL: Int] = [:]
         for (number, group) in groups.enumerated() { for file in group.files { groupOf[file.url] = number } }
+        for twins in identical {
+            guard let number = twins.files.lazy.compactMap({ groupOf[$0.url] }).first else { continue }
+            for file in twins.files where groupOf[file.url] == nil { groupOf[file.url] = number }
+        }
         return related.filter { pair in
             if alike.contains(Key(first: pair.first, second: pair.second)) { return false }
             guard let number = groupOf[pair.first], number == groupOf[pair.second] else { return true }
