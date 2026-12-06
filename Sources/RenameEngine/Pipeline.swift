@@ -164,6 +164,11 @@ public enum PipelineEngine {
         let regexes: [UUID: RegexStep.Prepared]
         let context: RenameContext
         let numberIndex: (NumberOptions) -> Int
+
+        /// Random values for this file and step: the same for the same session seed.
+        func random(for step: RenameStep) -> StableRandom {
+            StableRandom(seed: context.seed, mixing: [values.item.url.path, step.id.uuidString])
+        }
     }
 
     private static func run(_ step: RenameStep, on text: String, _ input: StepInput,
@@ -184,6 +189,8 @@ public enum PipelineEngine {
             return try input.regexes[step.id]?.replace(text) ?? text
         case .regexExtract:
             return try input.regexes[step.id]?.extract(text) ?? text
+        case let .changeCase(style):
+            return TextOperations.changeCase(text, style, random: input.random(for: step))
         case let .number(options):
             let number = options.text(at: numberIndex(options))
             return options.position == .prefix ? number + options.separator + text : text + options.separator + number

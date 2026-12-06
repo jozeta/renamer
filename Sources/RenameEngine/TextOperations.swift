@@ -74,33 +74,4 @@ enum TextOperations {
             return text.replacingCharacters(in: range.lowerBound..<range.lowerBound, with: insertion)
         }
     }
-
-    private static func changeCase(_ text: String, _ style: CaseStyle) -> String {
-        let locale = Locale(identifier: "en_US_POSIX")
-        switch style {
-        case .lower:
-            return text.lowercased(with: locale)
-        case .upper:
-            return text.uppercased(with: locale)
-        case .title:
-            // A word starts after anything that isn't a letter or digit, so "_in-åre" → "_In-Åre".
-            var result = ""
-            var atWordStart = true
-            for character in text {
-                let piece = String(character)
-                result += atWordStart ? piece.uppercased(with: locale) : piece.lowercased(with: locale)
-                atWordStart = !(character.isLetter || character.isNumber)
-            }
-            return result
-        case .sentence:
-            let lowered = text.lowercased(with: locale)
-            guard let first = lowered.firstIndex(where: \.isLetter) else { return lowered }
-            return lowered.replacingCharacters(in: first...first, with: String(lowered[first]).uppercased(with: locale))
-        case .toggle:
-            return text.map { character in
-                let piece = String(character)
-                return character.isUppercase ? piece.lowercased(with: locale) : piece.uppercased(with: locale)
-            }.joined()
-        }
-    }
 }

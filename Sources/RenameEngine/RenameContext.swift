@@ -14,11 +14,15 @@ public struct RenameContext: Sendable {
     /// The format for date tokens without an explicit one (`{created}`, `{date}`, …). `{time}` keeps HH-mm-ss.
     public var defaultDateFormat: String
     public var imageMetadata: @Sendable (URL) -> ImageMetadata?
+    /// Where random values (random case, numbers, GUIDs) come from: the same seed gives the same
+    /// values for the same file and step. The app keeps one per session.
+    public var seed: UInt64
 
     public init(now: Date = Date(), timeZone: TimeZone = .current, locale: Locale = Locale(identifier: "en_US_POSIX"),
                 extensionPolicy: ExtensionPolicy = .lastWithCompound, counterPadding: Int = 3,
-                defaultDateFormat: String = "yyyy-MM-dd",
+                defaultDateFormat: String = "yyyy-MM-dd", seed: UInt64 = 0,
                 imageMetadata: @escaping @Sendable (URL) -> ImageMetadata? = { ImageMetadataReader.read($0) }) {
+        self.seed = seed
         self.now = now
         self.timeZone = timeZone
         self.locale = locale

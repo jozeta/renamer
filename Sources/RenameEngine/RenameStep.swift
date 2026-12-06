@@ -12,6 +12,13 @@ public enum StepTarget: String, Codable, Sendable, CaseIterable {
 
 public enum CaseStyle: String, Codable, Sendable, CaseIterable {
     case lower, upper, title, sentence, toggle
+    /// Title case with small words ("of", "the", "och") lower and all-caps words ("NASA") kept.
+    case smartTitle
+    /// Only the first letter upper case; the rest as it is.
+    case firstLetter
+    case camel, pascal, snake, kebab, screamingSnake
+    /// Each letter upper or lower at random (stable for the session's seed).
+    case random
 }
 
 public enum Occurrence: String, Codable, Sendable, CaseIterable {
@@ -103,6 +110,14 @@ public extension CaseStyle {
         case .title: "Title Case"
         case .sentence: "Sentence case"
         case .toggle: "tOGGLE cASE"
+        case .smartTitle: "Smart Title Case"
+        case .firstLetter: "First letter capital"
+        case .camel: "camelCase"
+        case .pascal: "PascalCase"
+        case .snake: "snake_case"
+        case .kebab: "kebab-case"
+        case .screamingSnake: "SCREAMING_SNAKE_CASE"
+        case .random: "rAnDoM cAsE"
         }
     }
 }
