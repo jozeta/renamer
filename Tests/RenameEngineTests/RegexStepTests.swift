@@ -97,4 +97,20 @@ final class RegexStepTests: XCTestCase {
         // Numbers still work there.
         XCTAssertNil(RegexStep.validate(RegexOptions(pattern: "(?x) (?<a>x) # (\n (?<b>y)", replacement: "$2")))
     }
+
+    /// A search stopped because its task was cancelled says so; it isn't a pattern that is too slow.
+    func testACancelledSearchIsNotCalledTooSlow() async {
+        let options = RegexOptions(pattern: #"^(\w+\s?)*$"#, replacement: "x")
+        let work = Task.detached { () -> RegexError? in
+            do throws(RegexError) {
+                _ = try RegexStep.replace(String(repeating: "a", count: 40) + "-", options)
+                return nil
+            } catch {
+                return error
+            }
+        }
+        work.cancel()
+        let error = await work.value
+        XCTAssertEqual(error, .cancelled)
+    }
 }

@@ -76,7 +76,7 @@ public enum PipelineEngine {
             return items.map { RenameProposal(item: $0, newName: $0.name, status: .error(problem)) }
         }
         let (globalIndex, folderIndex) = positions(of: items, pipeline: pipeline, context: context)
-        let run = Run(steps: steps, numbers: Dictionary(uniqueKeysWithValues: pipeline.steps.enumerated().map { ($1.id, $0 + 1) }),
+        let run = Run(steps: steps, numbers: Dictionary(pipeline.steps.enumerated().map { ($1.id, $0 + 1) }) { first, _ in first },
                       templates: parsedTemplates(steps), regexes: preparedRegexes(steps), context: context)
 
         var proposals: [RenameProposal] = []

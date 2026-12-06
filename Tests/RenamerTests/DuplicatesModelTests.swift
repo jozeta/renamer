@@ -130,6 +130,22 @@ final class DuplicatesModelTests: XCTestCase {
         XCTAssertTrue(chosen.allSatisfy(model.isSelected))
     }
 
+    /// A rules change never leaves a whole related group chosen: when the file it keeps is a copy
+    /// chosen elsewhere, the files chosen by hand in that group are taken off.
+    func testChangingTheRulesNeverChoosesAWholeRelatedGroup() async throws {
+        try write("zz.bin", "the same longer content")
+        try write("holiday photo (1).jpg", "the same longer content")
+        try write("holiday photo.jpg", "short")
+        model.folders = [folder]
+        model.start()
+        await waitUntilDone()
+        let related = try XCTUnwrap(model.result?.groups.first { $0.kind == .likelyRelated })
+        model.toggle(folder.appendingPathComponent("holiday photo.jpg").standardizedFileURL)
+        model.rules = [.keepMatching("*/zz.bin"), .keepLargest]
+        XCTAssertFalse(related.files.allSatisfy { model.isSelected($0.url) }, "\(model.selected.map(\.lastPathComponent))")
+        XCTAssertTrue(model.selected.contains { $0.lastPathComponent == "holiday photo (1).jpg" }, "the copy stays chosen")
+    }
+
     /// A gradient with a disc, as a PNG of the given size: two sizes look alike.
     private func picture(_ name: String, width: Int, height: Int) throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,

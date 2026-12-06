@@ -10,7 +10,8 @@ All notable changes to renamer are listed here, newest first.
   resolution. Settings → Duplicates: Similar images, Bits that may differ (8), Look-alike images
   (92). Image hashes are cached; images in the cloud that aren't downloaded are left out, and so
   are image types that can't be decoded (such as SVG). Each image is paired with at most its 50 most
-  alike images, with a note when that limit was reached, so thousands of look-alikes stay fast.
+  alike images, with a note when that limit was reached, so thousands of look-alikes don't fill
+  memory with pairs (finding them still takes longer the more alike images there are).
 - Presets: save the steps under a name, apply them (renamer asks first when the current steps
   aren't saved), rename, delete, import and export them. Imported files are checked before use:
   size, format and version, text lengths, number ranges and regular expressions; steps that would

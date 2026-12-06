@@ -138,19 +138,17 @@ public struct DuplicateScan: Sendable {
             knownMetadata = found.metadata
         }
 
+        let visualGroups = Grouping.groups(visual, kind: .visuallySimilar, items: byURL, identical: identical)
         var related: [PairScore] = []
         if options.findSimilarNames {
             send(.stage(.comparingNames))
             let named = files.filter { $0.size > 0 }
             let (pairs, blockWarnings) = Blocking().candidatePairs(named)
             warnings += blockWarnings
-            // A pair that looks alike is shown once, as visually similar (its names are in its evidence).
-            let alike = Set(visual.flatMap { [Self.key($0.first, $0.second), Self.key($0.second, $0.first)] })
-            let notAlike = pairs.filter { !alike.contains(Self.key(named[$0.first].url, named[$0.second].url)) }
-            related = try score(notAlike, of: named, metadata: knownMetadata)
+            related = try score(Self.notAlike(pairs, of: named, visualGroups: visualGroups), of: named, metadata: knownMetadata)
         }
         send(.stage(.grouping))
-        groups += Grouping.groups(visual, kind: .visuallySimilar, items: byURL, identical: identical)
+        groups += visualGroups
         groups += Grouping.groups(related, kind: .likelyRelated, items: byURL, identical: identical)
         try Task.checkCancellation()
 
@@ -159,7 +157,16 @@ public struct DuplicateScan: Sendable {
                                potentialSaving: saving, skippedPlaceholders: skipped)
     }
 
-    private static func key(_ lhs: URL, _ rhs: URL) -> String { lhs.path + "\u{0}" + rhs.path }
+    /// Name pairs of files that aren't in one visually similar group. Files that look alike are shown
+    /// once, as visually similar (their names are in the evidence), also when the neighbour cap left
+    /// their own pair out of the group.
+    private static func notAlike(_ pairs: [CandidatePair], of files: [FileItem], visualGroups: [DuplicateGroup]) -> [CandidatePair] {
+        var lookAlike: [URL: Int] = [:]
+        for (number, group) in visualGroups.enumerated() { for file in group.files { lookAlike[file.url] = number } }
+        return pairs.filter { pair in
+            lookAlike[files[pair.first].url].map { $0 != lookAlike[files[pair.second].url] } ?? true
+        }
+    }
 
     /// `known` holds image details read already (by the image comparison).
     private func score(_ pairs: [CandidatePair], of files: [FileItem], metadata known: [URL: ImageMetadata?]) throws -> [PairScore] {

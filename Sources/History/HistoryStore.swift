@@ -41,16 +41,12 @@ public final class HistoryStore: Sendable {
     }
 
     /// Deletes finished journals older than `days`. Unfinished renames (recovery needs them) and failed
-    /// renames not undone yet (they say where stuck items are) are kept whatever their age. Removals
-    /// and restores are never recovered, and a failed one left nothing stuck, so they age out.
+    /// renames (they say where stuck items are; an undo may not have reached one left at a temporary
+    /// name) are kept whatever their age. Removals and restores are never recovered, and a failed one
+    /// left nothing stuck, so they age out.
     public func prune(olderThan days: Int, now: Date = Date()) {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
-        let journals = all()
-        let undone = Set(journals.filter { $0.state == .done }.compactMap(\.undoOf))
-        func isKept(_ journal: Journal) -> Bool {
-            journal.needsRecovery || (journal.needsAttention && !undone.contains(journal.id))
-        }
-        for journal in journals where journal.created < cutoff && !isKept(journal) {
+        for journal in all() where journal.created < cutoff && !journal.needsRecovery && !journal.needsAttention {
             try? FileManager.default.removeItem(at: JournalReader.journalURL(id: journal.id, in: directory))
             try? FileManager.default.removeItem(at: JournalReader.progressURL(id: journal.id, in: directory))
         }

@@ -28,6 +28,8 @@ public enum RegexError: Error, Equatable, Sendable {
     /// A search on one name ran over `RegexStep.budget` and was stopped: the pattern backtracks
     /// without end on names like that one.
     case tooSlow
+    /// The search was stopped because its task was cancelled (a newer preview replaces it).
+    case cancelled
 
     public var message: String {
         switch self {
@@ -35,6 +37,7 @@ public enum RegexError: Error, Equatable, Sendable {
         case let .unknownGroup(group): "No group “\(group)” could be found. If the expression has one, use its number instead, such as $2."
         case .tooSlow: "The regular expression takes too long and was stopped. Make it simpler, for example "
             + "without a repeat inside a repeat such as (\\w+)*."
+        case .cancelled: "Cancelled"
         }
     }
 }
@@ -125,23 +128,24 @@ public enum RegexStep {
             groups = Self.capturingGroups(in: options.pattern)
         }
 
-        /// Every match, or `.tooSlow` when the search runs over the budget. `.reportProgress` makes ICU
+        /// Every match, or `.tooSlow` when the search runs over the budget (`.cancelled` when its task is). `.reportProgress` makes ICU
         /// call back during a long search, so a runaway one is stopped, not just noticed afterwards.
         func matches(in text: String) throws(RegexError) -> [NSTextCheckingResult] {
             let clock = ContinuousClock()
             let deadline = clock.now + RegexStep.budget
             var found: [NSTextCheckingResult] = []
-            var tooSlow = false
+            var stopped: RegexError?
             regex.enumerateMatches(in: text, options: [.reportProgress],
                                    range: NSRange(location: 0, length: (text as NSString).length)) { match, _, stop in
                 if let match { found.append(match) }
-                // Also stops when the preview is replaced; the caller tells that apart by Task.isCancelled.
-                if clock.now > deadline || Task.isCancelled {
-                    tooSlow = true
-                    stop.pointee = true
+                if Task.isCancelled {
+                    stopped = .cancelled
+                } else if clock.now > deadline {
+                    stopped = .tooSlow
                 }
+                if stopped != nil { stop.pointee = true }
             }
-            if tooSlow { throw .tooSlow }
+            if let stopped { throw stopped }
             return found
         }
 

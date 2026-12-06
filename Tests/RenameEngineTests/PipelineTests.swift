@@ -52,13 +52,20 @@ final class PipelineTests: XCTestCase {
         let files = try items((0..<20).map { "\(String(repeating: "a", count: 40))\($0)-.txt" })
         let pipeline = Pipeline(steps: [step(.regex(RegexOptions(pattern: #"^(\w+\s?)*$"#, replacement: "x")))])
         let context = context
-        let work = Task.detached { PipelineEngine.apply(pipeline, to: files, context: context) }
-        try await Task.sleep(for: .milliseconds(50))
         let start = Date()
-        work.cancel()
+        let work = Task.detached { PipelineEngine.apply(pipeline, to: files, context: context) }
+        work.cancel() // uncancelled, this takes 20 × 250 ms
         let proposals = await work.value
-        XCTAssertLessThan(Date().timeIntervalSince(start), 0.2)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
         XCTAssertEqual(proposals.map(\.status), Array(repeating: .error("Cancelled"), count: 20))
+    }
+
+    /// Steps decoded from settings could share an id; the preview must not trap on that.
+    func testStepsSharingAnIdStillRun() throws {
+        let upper = step(.changeCase(.upper))
+        let pipeline = Pipeline(steps: [upper, upper, step(.regex(RegexOptions(pattern: "(", replacement: "")))])
+        _ = PipelineEngine.apply(pipeline, to: try items(["a.txt"]), context: context) // refused regex: firstProblem
+        XCTAssertEqual(names(Pipeline(steps: [upper, upper]), try items(["b.txt"])), ["B.txt"])
     }
 
     func testTheSpecExamplePipeline() throws {

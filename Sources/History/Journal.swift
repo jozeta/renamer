@@ -163,14 +163,17 @@ public struct Journal: Codable, Sendable, Equatable, Identifiable {
 
 public extension Journal {
     /// Files this removal or restore actually handled: trashed, deleted or put back.
-    var completedRemovals: Int {
-        (removals ?? []).count { entry in
-            switch kind {
-            case .trash: entry.trashed != nil
-            case .permanentDelete: entry.removed
-            case .restore: entry.restored
-            case .rename, .undo: false
-            }
+    var completedRemovals: Int { (removals ?? []).count(where: isHandled) }
+
+    /// The original paths of the files handled, in order.
+    var handledPaths: [String] { (removals ?? []).filter(isHandled).map(\.original) }
+
+    private func isHandled(_ entry: RemovalEntry) -> Bool {
+        switch kind {
+        case .trash: entry.trashed != nil
+        case .permanentDelete: entry.removed
+        case .restore: entry.restored
+        case .rename, .undo: false
         }
     }
 

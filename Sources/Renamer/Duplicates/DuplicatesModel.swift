@@ -194,7 +194,12 @@ final class DuplicatesModel {
             let copies = applyRules(to: nil)
             for group in result?.groups ?? [] where group.kind != .identical {
                 let kept = keeper(of: group)
-                if !copies.contains(kept) { selected.remove(kept) }
+                if !copies.contains(kept) {
+                    selected.remove(kept)
+                } else if group.files.allSatisfy({ selected.contains($0.url) }) {
+                    // Never the whole group: the files chosen by hand in it are taken off.
+                    selected.subtract(group.files.map(\.url).filter { !copies.contains($0) })
+                }
             }
         }
     }

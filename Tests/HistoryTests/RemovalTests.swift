@@ -193,9 +193,13 @@ final class RemovalTests: XCTestCase {
     /// Files that were removed are never counted as failures. When the history can't be saved at the
     /// end, the user is warned separately (History may not know where the files went).
     func testAHistoryThatCantBeSavedIsAWarningNotAFailure() {
-        XCTAssertNil(RemovalExecutor.historyWarning(saved: true, kind: .trash))
-        XCTAssertEqual(RemovalExecutor.historyWarning(saved: false, kind: .trash)?.contains("where the files went"), true)
-        XCTAssertEqual(RemovalExecutor.historyWarning(saved: false, kind: .restore)?.contains("in the Trash"), true)
+        XCTAssertNil(RemovalExecutor.historyWarning(saved: true, kind: .trash, handled: ["/x/a.txt"]))
+        let trashed = RemovalExecutor.historyWarning(saved: false, kind: .trash, handled: ["/x/a.txt", "/x/b.txt"])
+        XCTAssertEqual(trashed?.contains("where the files went"), true)
+        XCTAssertEqual(trashed?.contains("“a.txt”, “b.txt”"), true, "the files are named: \(trashed ?? "")")
+        let many = RemovalExecutor.historyWarning(saved: false, kind: .trash, handled: (1...7).map { "/x/\($0).txt" })
+        XCTAssertEqual(many?.contains("and 4 more"), true, many ?? "")
+        XCTAssertEqual(RemovalExecutor.historyWarning(saved: false, kind: .restore, handled: ["/x/a.txt"])?.contains("in the Trash"), true)
     }
 
     func testARestoreThatPutNothingBackIsRecordedAsFailed() async throws {
