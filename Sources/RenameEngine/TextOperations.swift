@@ -40,6 +40,8 @@ enum TextOperations {
             return String(text.filter { !kind.matches($0) })
         case let .truncate(length):
             return String(text.prefix(max(0, length)))
+        case let .renumber(options):
+            return Renumber.apply(options, to: text).text
         case .regex, .regexExtract, .number, .template, .insertValue, .changeExtension:
             return text
         }

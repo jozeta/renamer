@@ -150,6 +150,10 @@ public enum PresetCodec {
             return problem(with: value)
         case let .padNumbers(width):
             guard StepLimits.padding.contains(width) else { return "the number of digits is out of range." }
+        case let .renumber(options):
+            guard StepLimits.renumberBlock.contains(options.block), StepLimits.renumberAmount.contains(options.amount) else {
+                return "the number to change is out of range."
+            }
         case let .truncate(length):
             guard StepLimits.truncate.contains(length) else { return "the length is out of range." }
         default: break

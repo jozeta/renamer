@@ -24,3 +24,22 @@ struct NumberEditor: View {
         Toggle("Start again in each folder", isOn: $options.resetPerFolder)
     }
 }
+
+struct RenumberEditor: View {
+    @Binding var options: RenumberOptions
+
+    var body: some View {
+        Picker("Number", selection: $options.block) {
+            Text("The last number").tag(0)
+            ForEach(1...6, id: \.self) { Text(ordinal($0) + " number").tag($0) }
+        }
+        TextField("Add", value: $options.amount, format: .number.grouping(.never))
+            .help("A negative amount subtracts. Zeros at the start stay: 0012 plus 100 is 0112.")
+        Text("“IMG_0012” plus 100 becomes “IMG_0112”. A result below zero leaves the name as it is.")
+            .foregroundStyle(.secondary)
+    }
+
+    private func ordinal(_ value: Int) -> String {
+        ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"][value - 1]
+    }
+}

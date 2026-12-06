@@ -64,6 +64,7 @@ enum StepCatalog {
                 options.padding = padding
                 return .number(options)
             },
+            Entry(id: "renumber", title: "Renumber") { _ in .renumber(RenumberOptions(block: 0, amount: 1)) },
         ]),
         Group(title: "Template", entries: [
             Entry(id: "template", title: "Template") { _ in .template("{name}") },
@@ -193,6 +194,8 @@ struct StepEditor: View {
             }
         case let .changeExtension(ext):
             TextField("New extension", text: bind(ext) { .changeExtension(to: $0) }, prompt: Text("empty: remove the extension"))
+        case let .renumber(options):
+            RenumberEditor(options: bind(options) { .renumber($0) })
         case let .truncate(length):
             Stepper("Keep the first \(length) characters", value: bind(length) { .truncate(length: $0) }, in: StepLimits.truncate)
         }

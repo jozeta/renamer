@@ -208,6 +208,10 @@ public enum PipelineEngine {
                 return text
             }
             return InsertValue.insert(inserted, separator: separator, at: position, in: text)
+        case let .renumber(options):
+            let result = Renumber.apply(options, to: text)
+            if let warning = result.warning { warnings.append(warning) }
+            return result.text
         case let .number(options):
             let rendered = options.render(at: numberIndex(options))
             if let warning = rendered.warning { warnings.append(warning) }

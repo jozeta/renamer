@@ -76,3 +76,38 @@ final class NumberingTests: XCTestCase {
         XCTAssertEqual(names, ["x_a.txt", "x_b.txt", "x_c.txt"])
     }
 }
+
+final class RenumberTests: XCTestCase {
+    private func renumber(_ text: String, block: Int, amount: Int) -> (text: String, warning: String?) {
+        Renumber.apply(RenumberOptions(block: block, amount: amount), to: text)
+    }
+
+    func testAddsToTheChosenBlockAndKeepsPadding() {
+        XCTAssertEqual(renumber("IMG_0012", block: 1, amount: 100).text, "IMG_0112")
+        XCTAssertEqual(renumber("a1b2", block: 2, amount: 9).text, "a1b11")
+        XCTAssertEqual(renumber("v2_017", block: 0, amount: 1).text, "v2_018")
+        XCTAssertEqual(renumber("0999", block: 1, amount: 1).text, "1000")
+    }
+
+    func testBelowZeroLeavesTheNameWithAWarning() {
+        let result = renumber("x_009", block: 0, amount: -10)
+        XCTAssertEqual(result.text, "x_009")
+        XCTAssertNotNil(result.warning)
+    }
+
+    func testMissingBlockLeavesTheName() {
+        XCTAssertEqual(renumber("no digits", block: 1, amount: 5).text, "no digits")
+        XCTAssertNil(renumber("no digits", block: 1, amount: 5).warning)
+        XCTAssertEqual(renumber("a1b2", block: 3, amount: 5).text, "a1b2")
+    }
+
+    func testInAPipelineAndInPresets() {
+        let item = FileItemFixtures.item("/f/IMG_0012.jpg")
+        let step = RenameStep(kind: .renumber(RenumberOptions(block: 1, amount: 100)))
+        XCTAssertEqual(PipelineEngine.apply(Pipeline(steps: [step]), to: [item], context: RenameContext())[0].newName,
+                       "IMG_0112.jpg")
+        XCTAssertNotNil(PresetCodec.problem(with: RenameStep(kind: .renumber(RenumberOptions(block: 7, amount: 1)))))
+        XCTAssertNotNil(PresetCodec.problem(with: RenameStep(kind: .renumber(RenumberOptions(block: 1, amount: 2_000_000)))))
+        XCTAssertNil(PresetCodec.problem(with: step))
+    }
+}
