@@ -27,6 +27,8 @@ $RECYCLE.BIN/
 .remember/
 .playwright-mcp/
 PRODUCT_RESEARCH_AND_FEATURE_ROADMAP.md
+/research_notes/
+/reports/
 # Secrets
 .env
 .env.*
