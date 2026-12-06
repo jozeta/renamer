@@ -98,4 +98,19 @@ final class FolderLockTests: XCTestCase {
         await model.settleShown()
         XCTAssertEqual(model.visibleGroups.count, 2)
     }
+
+    func testAFilterChangedDuringARemovalNeverBringsRemovedFilesBack() async throws {
+        for index in 0..<20 { try write(folderA, "copy \(index).txt", "same") }
+        try write(folderB, "other.txt", "same")
+        await scan()
+        let plan = model.removalPlan()
+        let removal = Task { await model.remove(plan, permanently: true) }
+        let deadline = Date().addingTimeInterval(5)
+        while !model.isRemoving && Date() < deadline { await Task.yield() }
+        model.betweenFolders = true
+        _ = await removal.value
+        await model.settleShown()
+        let removed = Set(plan.items.map(\.url))
+        XCTAssertFalse(model.shownGroups.contains { $0.files.contains { removed.contains($0.url) } })
+    }
 }

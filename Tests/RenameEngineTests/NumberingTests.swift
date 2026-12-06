@@ -110,4 +110,19 @@ final class RenumberTests: XCTestCase {
         XCTAssertNotNil(PresetCodec.problem(with: RenameStep(kind: .renumber(RenumberOptions(block: 1, amount: 2_000_000)))))
         XCTAssertNil(PresetCodec.problem(with: step))
     }
+
+    func testExtremeAmountsNeverTrap() {
+        XCTAssertEqual(renumber("IMG_12", block: 0, amount: Int.min).text, "IMG_12")
+        XCTAssertNotNil(renumber("IMG_12", block: 0, amount: Int.min).warning)
+        XCTAssertNotNil(renumber("IMG_12", block: 0, amount: Int.max).warning)
+        let step = RenameStep(kind: .renumber(RenumberOptions(amount: Int.min)))
+        XCTAssertTrue(step.title.hasPrefix("Subtract"))
+        XCTAssertNotNil(PresetCodec.problem(with: step), "out of the editor's range")
+    }
+
+    func testAmountOutsideTheRangeStopsThePreview() {
+        let pipeline = Pipeline(steps: [RenameStep(kind: .renumber(RenumberOptions(amount: 5_000_000)))])
+        let proposals = PipelineEngine.apply(pipeline, to: [FileItemFixtures.item("/f/IMG_1.jpg")], context: RenameContext())
+        guard case .error = proposals[0].status else { return XCTFail("an amount out of range was accepted") }
+    }
 }

@@ -4,11 +4,11 @@ import DuplicateEngine
 /// Settings → Duplicates: the matches marked "not duplicates", newest first, to bring back.
 struct IgnoredMatchesSection: View {
     let model: DuplicatesModel
-    @State private var chosen = Set<IgnoredPair>()
-    /// Rows shown at once; the list can hold 50,000 pairs.
+    @State private var chosen = Set<IgnoredMatch>()
+    /// Rows shown at once; the list can hold many decisions.
     private static let shownLimit = 500
 
-    private var pairs: [IgnoredPair] { Array(model.ignored.pairs.suffix(Self.shownLimit).reversed()) }
+    private var entries: [IgnoredMatch] { Array(model.ignored.entries.suffix(Self.shownLimit).reversed()) }
 
     var body: some View {
         LGSettingsSection("Not duplicates", footer: footer) {
@@ -20,11 +20,12 @@ struct IgnoredMatchesSection: View {
                      + "“Not a Duplicate of the Others” on a file.")
                     .foregroundStyle(.secondary)
             } else {
-                List(pairs, id: \.self, selection: $chosen) { pair in
+                List(entries, selection: $chosen) { entry in
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(pair.first).lineLimit(1).truncationMode(.middle)
-                        Text(pair.second).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        Text(Self.title(entry)).lineLimit(1).truncationMode(.middle)
+                        Text(Self.detail(entry)).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
                     }
+                    .help(([entry.file].compactMap { $0 } + entry.paths.prefix(20)).joined(separator: "\n"))
                     .accessibilityElement(children: .combine)
                 }
                 .frame(minHeight: 120, maxHeight: 200)
@@ -45,10 +46,20 @@ struct IgnoredMatchesSection: View {
         }
     }
 
+    private static func title(_ entry: IgnoredMatch) -> String {
+        entry.file ?? "\(entry.paths.count) files: \(entry.paths.first ?? "")"
+    }
+
+    private static func detail(_ entry: IgnoredMatch) -> String {
+        let others = entry.paths.count
+        if entry.file != nil { return "not a duplicate of \(others) \(others == 1 ? "file" : "files"), e.g. \(entry.paths.first ?? "")" }
+        return "not duplicates of each other"
+    }
+
     private var footer: String {
-        let count = model.ignored.pairs.count
+        let count = model.ignored.entries.count
         let shown = count > Self.shownLimit ? " The newest \(Self.shownLimit) are listed." : ""
-        return "\(count) \(count == 1 ? "match" : "matches") hidden from results. A moved or renamed file is matched "
+        return "\(count) \(count == 1 ? "decision" : "decisions") hiding matches from results. A moved or renamed file is matched "
             + "again.\(shown)"
     }
 }

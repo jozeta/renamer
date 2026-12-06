@@ -109,4 +109,18 @@ final class StepConditionTests: XCTestCase {
         let limited = Pipeline(steps: [RenameStep(kind: .trim, condition: StepCondition(match: .all, criteria: []))])
         XCTAssertFalse(plain.hasSameSteps(as: limited))
     }
+
+    func testAnEmptyPatternIsNotYetAProblem() {
+        let condition = StepCondition(criteria: [Criterion(test: .nameMatches(""))])
+        XCTAssertNil(condition.problem)
+        XCTAssertEqual(names([upper(when: [.nameMatches("")])], ["/f/a.jpg"]), ["a.jpg"], "an empty pattern matches nothing")
+    }
+
+    func testMegabytesAreClampedToAUsableSize() {
+        XCTAssertEqual(Criterion.bytes(megabytes: 1.5), 1_500_000)
+        XCTAssertEqual(Criterion.bytes(megabytes: -3), 0)
+        XCTAssertEqual(Criterion.bytes(megabytes: 1e13), Criterion.maximumBytes)
+        XCTAssertNil(Criterion.bytes(megabytes: .nan))
+        XCTAssertEqual(Criterion.bytes(megabytes: .infinity), Criterion.maximumBytes)
+    }
 }

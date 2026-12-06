@@ -24,8 +24,9 @@ public enum Renumber {
         guard let value = Int(digits) else { return (text, nil) }
         let (sum, overflow) = value.addingReportingOverflow(options.amount)
         guard !overflow, sum >= 0 else {
-            let change = "\(options.amount < 0 ? "minus" : "plus") \(abs(options.amount))"
-            return (text, "“\(digits)” \(change) is below zero, so it is left as it is.")
+            let change = "\(options.amount < 0 ? "minus" : "plus") \(options.amount.magnitude)"
+            let outcome = options.amount < 0 ? "is below zero" : "is too large"
+            return (text, "“\(digits)” \(change) \(outcome), so it is left as it is.")
         }
         let written = String(sum)
         let padded = String(repeating: "0", count: max(0, digits.count - written.count)) + written

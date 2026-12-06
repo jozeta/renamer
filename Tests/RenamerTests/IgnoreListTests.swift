@@ -66,7 +66,7 @@ final class IgnoreListTests: XCTestCase {
         await again.settleLoad()
         await scan(again)
         XCTAssertEqual(again.visibleGroups.count, 1)
-        XCTAssertEqual(again.ignored.pairs.count, 1)
+        XCTAssertEqual(again.ignored.entries.count, 1)
     }
 
     func testDismissingOneFileKeepsTheOthersTogether() async throws {
@@ -87,7 +87,7 @@ final class IgnoreListTests: XCTestCase {
         model.dismiss(try XCTUnwrap(model.visibleGroups.first))
         await model.settleShown()
         XCTAssertTrue(model.visibleGroups.isEmpty)
-        model.forgetIgnored(Set(model.ignored.pairs))
+        model.forgetIgnored(Set(model.ignored.entries))
         await model.settleShown()
         XCTAssertEqual(model.visibleGroups.count, 1)
     }

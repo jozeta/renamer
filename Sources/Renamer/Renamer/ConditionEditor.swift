@@ -131,7 +131,7 @@ private struct CriterionRow: View {
     /// A size field in MB; empty is open-ended.
     private func megabytes(_ label: String, _ bytes: Int64?, set: @escaping (Int64?) -> Void) -> some View {
         TextField(label, value: Binding(get: { bytes.map { Double($0) / 1_000_000 } },
-                                        set: { set($0.map { Int64(max(0, $0) * 1_000_000) }) }),
+                                        set: { set($0.flatMap { Criterion.bytes(megabytes: $0) }) }),
                   format: .number, prompt: Text("\(label.lowercased()) MB"))
             .help("\(label), in megabytes. Leave empty for no limit.")
             .accessibilityLabel("\(label), megabytes")

@@ -70,10 +70,16 @@ enum CollisionResolver {
 
         var result: [Int: (name: String, added: String)] = [:]
         for target in order {
+            if Task.isCancelled { return result }
             let members = groups[target] ?? []
             let firstKeeps = !isTaken(members[0], target)
+            // Members share the target's key, so a number found taken for one is taken for the next:
+            // each search resumes where the last one stopped.
+            var next = 2
             for (position, index) in members.enumerated() where !(position == 0 && firstKeeps) {
-                for number in 2...maximumNumber {
+                guard next <= maximumNumber else { break }
+                for number in next...maximumNumber {
+                    next = number + 1
                     let added = policy.distinguisher(number)
                     let candidate = policy.name(names[index], adding: added, isFolder: proposals[index].item.isDirectory)
                     let candidateKey = key(index, candidate)

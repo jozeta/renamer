@@ -13,17 +13,21 @@ final class QuickLookTests: XCTestCase {
 
     func testCloudPlaceholdersAreNeverPreviewed() {
         let items = [item("/a.jpg"), item("/cloud.jpg", placeholder: true), item("/folder", folder: true)]
-        let urls = QuickLook.previewable(items) { _ in true }
-        XCTAssertEqual(urls.map(\.path), ["/a.jpg", "/folder"], "folders preview like in Finder; placeholders would download")
-    }
-
-    func testMissingFilesAreLeftOut() {
-        let urls = QuickLook.previewable([item("/a.jpg"), item("/gone.jpg")]) { $0.path != "/gone.jpg" }
-        XCTAssertEqual(urls.map(\.path), ["/a.jpg"])
+        XCTAssertEqual(QuickLook.previewable(items).map(\.path), ["/a.jpg", "/folder"],
+                       "folders preview like in Finder; placeholders would download")
     }
 
     func testOrderFollowsTheList() {
-        let urls = QuickLook.previewable([item("/b.jpg"), item("/a.jpg")]) { _ in true }
-        XCTAssertEqual(urls.map(\.path), ["/b.jpg", "/a.jpg"])
+        XCTAssertEqual(QuickLook.previewable([item("/b.jpg"), item("/a.jpg")]).map(\.path), ["/b.jpg", "/a.jpg"])
+    }
+
+    @MainActor
+    func testASelectionIsNotReadWhileThePanelIsClosed() {
+        var read = false
+        QuickLook.shared.offer {
+            read = true
+            return []
+        }
+        XCTAssertFalse(read, "selecting 100,000 rows must not walk them on the main thread")
     }
 }

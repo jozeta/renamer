@@ -77,7 +77,7 @@ struct ComparisonView: View {
             }
             .quickLook({ group.files.filter { selectedRows.contains($0.url) } }, selection: selectedRows)
             .contextMenu(forSelectionType: FileItem.ID.self) { urls in
-                Button("Quick Look") { QuickLook.shared.toggle(group.files.filter { urls.contains($0.url) }) }
+                Button("Quick Look") { QuickLook.shared.toggle { group.files.filter { urls.contains($0.url) } } }
                     .disabled(urls.isEmpty)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(Array(urls)) }
                     .disabled(urls.isEmpty)

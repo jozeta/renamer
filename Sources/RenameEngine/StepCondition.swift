@@ -38,7 +38,7 @@ public struct StepCondition: Codable, Sendable, Equatable {
     func prepared() throws(RegexError) -> [Int: RegexStep.Prepared] {
         var prepared: [Int: RegexStep.Prepared] = [:]
         for (index, criterion) in criteria.enumerated() {
-            if case let .nameMatches(pattern) = criterion.test {
+            if case let .nameMatches(pattern) = criterion.test, !pattern.isEmpty {
                 prepared[index] = try RegexStep.Prepared(RegexOptions(pattern: pattern, caseInsensitive: true))
             }
         }
@@ -59,7 +59,7 @@ public struct StepCondition: Codable, Sendable, Equatable {
                 if let max, max < 0 { return "the condition's size is out of range." }
             case .kind, .isFolder: continue
             }
-            if case let .nameMatches(pattern) = criterion.test,
+            if case let .nameMatches(pattern) = criterion.test, !pattern.isEmpty,
                let error = RegexStep.validate(RegexOptions(pattern: pattern, caseInsensitive: true)) {
                 return "condition: " + error.message
             }
@@ -92,6 +92,16 @@ public struct Criterion: Codable, Sendable, Equatable {
 
     public var test: Test
     public var negated: Bool
+
+    /// The largest size a condition can hold (1 PB): typed values above it are clamped.
+    public static let maximumBytes: Int64 = 1_000_000_000_000_000
+
+    /// Bytes for a size typed in MB: negative is 0, too large is `maximumBytes`, NaN is no limit.
+    public static func bytes(megabytes: Double) -> Int64? {
+        guard !megabytes.isNaN else { return nil }
+        let bytes = max(0, megabytes) * 1_000_000
+        return bytes >= Double(maximumBytes) ? maximumBytes : Int64(bytes)
+    }
 
     public init(test: Test, negated: Bool = false) {
         self.test = test

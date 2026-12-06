@@ -121,7 +121,7 @@ public struct RenameStep: Codable, Sendable, Identifiable, Equatable {
         case let .changeExtension(ext): ext.isEmpty ? "Remove the extension" : "Change extension to “\(ext)”"
         case let .truncate(length): "Shorten to \(length) characters"
         case let .renumber(options):
-            "\(options.amount < 0 ? "Subtract \(-options.amount) from" : "Add \(options.amount) to") "
+            "\(options.amount < 0 ? "Subtract \(options.amount.magnitude) from" : "Add \(options.amount) to") "
                 + (options.block == 0 ? "the last number" : "number \(options.block)")
         }
     }

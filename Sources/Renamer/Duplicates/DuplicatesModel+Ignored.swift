@@ -15,18 +15,18 @@ extension DuplicatesModel {
     /// Marks every match in the group as not duplicates: the group goes, now and in later searches.
     func dismiss(_ group: DuplicateGroup) {
         unchoose(group.files.map(\.url))
-        ignore(IgnoredMatches.pairs(dismissing: group))
+        ignore(IgnoredMatch(group: group))
     }
 
     /// Marks one file as not a duplicate of the group's other files: it leaves the group.
     func dismiss(_ file: URL, in group: DuplicateGroup) {
         unchoose([file])
-        ignore(IgnoredMatches.pairs(dismissing: file, in: group))
+        ignore(IgnoredMatch(file: file, in: group))
     }
 
-    /// Takes pairs off the list, so those matches show again (in this result too).
-    func forgetIgnored(_ pairs: Set<IgnoredPair>) {
-        ignored.remove(pairs)
+    /// Takes decisions off the list, so those matches show again (in this result too).
+    func forgetIgnored(_ entries: Set<IgnoredMatch>) {
+        ignored.remove(entries)
         saveIgnored()
         refreshShown()
     }
@@ -37,8 +37,12 @@ extension DuplicatesModel {
         refreshShown()
     }
 
-    private func ignore(_ pairs: [IgnoredPair]) {
-        ignored.add(pairs)
+    private func ignore(_ match: IgnoredMatch) {
+        guard ignored.add(match) else {
+            ignoredWarning = "That group is too large to remember as not duplicates (more than "
+                + "\(IgnoredMatches.maximumPaths.formatted()) files)."
+            return
+        }
         saveIgnored()
         refreshShown()
     }
@@ -61,7 +65,7 @@ extension DuplicatesModel {
                 }
             }.value
             guard let self else { return }
-            if let list = loaded.0 { self.ignored.add(list.pairs) }
+            if let list = loaded.0 { for entry in list.entries { self.ignored.add(entry) } }
             self.ignoredWarning = loaded.1
         }
     }
@@ -69,13 +73,13 @@ extension DuplicatesModel {
     /// Saves the list off the main thread, one save after another.
     private func saveIgnored() {
         guard let file = ignoredFile else { return }
-        let data = ignored.encoded()
+        let list = ignored
         let previous = saveTask
         saveTask = Task { [weak self] in
             await previous?.value
             let failure = await Task.detached(priority: .utility) { () -> String? in
                 do throws(UserFileError) {
-                    try file.save(data)
+                    try file.save(list.encoded())
                     return nil
                 } catch {
                     return error.message

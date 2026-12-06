@@ -108,4 +108,13 @@ final class CollisionTests: XCTestCase {
         let json = #"{"steps":[],"sort":"naturalName","ascending":true}"#
         XCTAssertEqual(try JSONDecoder().decode(Pipeline.self, from: Data(json.utf8)).collisions, .report)
     }
+
+    func testManyFilesWithOneNameResolveQuickly() throws {
+        let proposals = try (0..<3_000).map { proposal(try item("f\($0).jpg"), "Holiday.jpg") }
+        let start = Date()
+        let result = resolve(proposals)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2, "each file searched again from (2)")
+        XCTAssertEqual(Set(result.map(\.newName)).count, 3_000)
+        XCTAssertEqual(result.last?.newName, "Holiday (3000).jpg")
+    }
 }

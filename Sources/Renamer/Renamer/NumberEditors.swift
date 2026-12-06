@@ -33,10 +33,16 @@ struct RenumberEditor: View {
             Text("The last number").tag(0)
             ForEach(1...6, id: \.self) { Text(ordinal($0) + " number").tag($0) }
         }
-        TextField("Add", value: $options.amount, format: .number.grouping(.never))
+        TextField("Add", value: amount, format: .number.grouping(.never))
             .help("A negative amount subtracts. Zeros at the start stay: 0012 plus 100 is 0112.")
         Text("“IMG_0012” plus 100 becomes “IMG_0112”. A result below zero leaves the name as it is.")
             .foregroundStyle(.secondary)
+    }
+
+    /// The amount, kept in the range presets accept (a typed Int.min would crash the summary).
+    private var amount: Binding<Int> {
+        let range = StepLimits.renumberAmount
+        return Binding(get: { options.amount }, set: { options.amount = min(max($0, range.lowerBound), range.upperBound) })
     }
 
     private func ordinal(_ value: Int) -> String {

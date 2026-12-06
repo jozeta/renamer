@@ -78,7 +78,13 @@ public actor FileOperations {
 
     /// Whether the volume holding this item has a Trash (network and some external drives don't).
     public nonisolated static func hasTrash(for url: URL) -> Bool {
-        (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: url, create: false)) != nil
+        if (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: url, create: false)) != nil {
+            return true
+        }
+        // A local drive gets its Trash folder the first time something is trashed there, so a missing
+        // one doesn't mean there is none; network volumes have none.
+        let values = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey])
+        return values?.volumeIsLocal == true && values?.volumeIsReadOnly != true
     }
 
     /// The items on volumes without a Trash, each volume checked once.

@@ -281,6 +281,10 @@ public enum PipelineEngine {
                 }
             case let .insertValue(.date(_, format), _, _):
                 if let problem = Template.dateFormatProblem(format) { return "Step \(position): \(problem)" }
+            case let .renumber(options):
+                if !StepLimits.renumberAmount.contains(options.amount) || !StepLimits.renumberBlock.contains(options.block) {
+                    return "Step \(position): the amount is out of range (±\(StepLimits.renumberAmount.upperBound.formatted()))."
+                }
             default:
                 break
             }

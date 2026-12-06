@@ -50,5 +50,18 @@ final class FolderScopeTests: XCTestCase {
         XCTAssertEqual(Set(kept[0].files.map(\.url.path)), ["/A/x2.jpg", "/B/x3.jpg"])
         XCTAssertEqual(kept[0].kind, .likelyRelated)
         XCTAssertEqual(kept[0].score, 70)
+        XCTAssertEqual(kept[0].id, group.id, "the selected group stays selected when the filter changes")
+    }
+
+    func testSplitPartsGetTheSameIdsEachTime() {
+        let files = ["/A/p1.jpg", "/B/p2.jpg", "/A/q1.jpg", "/B/q2.jpg"].map(item)
+        let pairs = [PairScore(first: files[0].url, second: files[1].url, score: 90, evidence: []),
+                     PairScore(first: files[1].url, second: files[2].url, score: 60, evidence: []),
+                     PairScore(first: files[2].url, second: files[3].url, score: 80, evidence: [])]
+        let group = DuplicateGroup(kind: .likelyRelated, files: files, score: 60, evidence: [], pairs: pairs)
+        let parts = group.regrouped(keeping: [pairs[0], pairs[2]])
+        XCTAssertEqual(parts.count, 2)
+        XCTAssertEqual(Set(parts.map(\.id)), Set(group.regrouped(keeping: [pairs[0], pairs[2]]).map(\.id)))
+        XCTAssertTrue(parts.map(\.id).contains(group.id))
     }
 }

@@ -10,39 +10,45 @@ import FileCore
 final class QuickLook: NSResponder, @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
     static let shared = QuickLook()
 
-    /// What a list last offered.
+    /// The files the panel shows, read from `source` only while it is open.
     private var urls: [URL] = []
+    /// The selection of the list used last; cheap to keep, read only when the panel needs it.
+    private var source: (() -> [FileItem])?
 
-    /// The files that may be shown: never cloud placeholders (previewing would download them), and
-    /// only files still there. Folders preview as in Finder.
-    nonisolated static func previewable(_ items: [FileItem],
-                                        exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> [URL] {
-        items.filter { !$0.isCloudPlaceholder && exists($0.url) }.map(\.url)
+    /// The files that may be shown: never cloud placeholders (previewing would download them).
+    /// Folders preview as in Finder; a file removed since shows the panel's own "missing" view.
+    nonisolated static func previewable(_ items: [FileItem]) -> [URL] {
+        items.filter { !$0.isCloudPlaceholder }.map(\.url)
     }
 
-    /// A list's selection changed: an open panel shows the new files.
-    func offer(_ items: [FileItem]) {
-        urls = Self.previewable(items)
-        guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible,
-              panel.dataSource === self else { return }
+    private var panelIsOpen: Bool {
+        QLPreviewPanel.sharedPreviewPanelExists() && (QLPreviewPanel.shared()?.isVisible ?? false)
+    }
+
+    /// A list's selection changed. Nothing is read unless the panel is open, which then follows it.
+    func offer(_ selected: @escaping () -> [FileItem]) {
+        source = selected
+        guard panelIsOpen, let panel = QLPreviewPanel.shared(), panel.dataSource === self else { return }
+        urls = Self.previewable(selected())
         panel.reloadData()
         panel.currentPreviewItemIndex = 0
     }
 
-    /// Opens the panel with these files, or closes it when it is open.
-    func toggle(_ items: [FileItem]) {
-        urls = Self.previewable(items)
+    /// Opens the panel with this list's selection, or closes it when it is open.
+    func toggle(_ selected: @escaping () -> [FileItem]) {
+        source = selected
         toggleOffered()
     }
 
-    /// Opens or closes the panel with what a list last offered (View → Quick Look).
+    /// Opens or closes the panel with the selection of the list used last (View → Quick Look).
     func toggleOffered() {
         guard let panel = QLPreviewPanel.shared() else { return }
         if panel.isVisible {
             panel.orderOut(nil)
-        } else if !urls.isEmpty {
-            panel.makeKeyAndOrderFront(nil)
+            return
         }
+        urls = Self.previewable(source?() ?? [])
+        if !urls.isEmpty { panel.makeKeyAndOrderFront(nil) }
     }
 
     /// Puts this controller after the window in its responder chain, where the panel looks for it.
@@ -91,14 +97,10 @@ extension View {
     /// Offers a list's selected files to Quick Look and opens it with Space.
     func quickLook(_ selected: @escaping () -> [FileItem], selection: some Equatable) -> some View {
         self
-            .onChange(of: selection) { QuickLook.shared.offer(selected()) }
+            .onChange(of: selection) { QuickLook.shared.offer(selected) }
             .onKeyPress(.space) {
-                QuickLook.shared.toggle(selected())
+                QuickLook.shared.toggle(selected)
                 return .handled
             }
     }
-}
-
-extension Notification.Name {
-    static let quickLookCommand = Notification.Name("renamer.quickLook")
 }

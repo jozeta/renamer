@@ -30,9 +30,7 @@ public struct FolderScope: Sendable {
                 return Set(group.files.map { root(of: $0.url) }).count > 1 ? [group] : []
             case .likelyRelated, .visuallySimilar:
                 let across = group.pairs.filter { root(of: $0.first) != root(of: $0.second) }
-                guard across.count < group.pairs.count else { return [group] }
-                let byURL = Dictionary(group.files.map { ($0.url, $0) }) { first, _ in first }
-                return Grouping.groups(across, kind: group.kind, items: byURL)
+                return group.regrouped(keeping: across)
             }
         }
     }

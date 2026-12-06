@@ -137,7 +137,7 @@ struct FileListView: View {
         .onDeleteCommand(perform: removeSelected)
         .quickLook({ selectedItems }, selection: selection)
         .contextMenu(forSelectionType: URL.self) { ids in
-            Button("Quick Look") { QuickLook.shared.toggle(rows.items.filter { ids.contains($0.url) }) }
+            Button("Quick Look") { QuickLook.shared.toggle { rows.items.filter { ids.contains($0.url) } } }
                 .disabled(ids.isEmpty)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(Array(ids)) }
             Button("Remove from List") { model.remove(ids); selection.subtract(ids) }

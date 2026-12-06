@@ -375,7 +375,7 @@ default. Each column has its own Remove switch.
 Control-click a file → Not a Duplicate of the Others takes only that file out. The results line
 says how many groups were hidden. Settings → Duplicates → Not duplicates lists the hidden matches
 (newest first); Show Again brings back the ones you select. The list is kept in
-`~/Library/Application Support/renamer/ignored-matches.json`, by path, at most 50,000 matches: a
+`~/Library/Application Support/renamer/ignored-matches.json`, by path (up to 200,000 paths; past that the oldest decisions go): a
 file that is moved or renamed is matched again.
 
 **Scores.** A score is how much evidence there is, not a probability.

@@ -303,6 +303,7 @@ final class DuplicatesModel {
             let remaining = result.removing(gone)
             let shown = await shown(of: remaining)
             if generation == started {
+                shownGeneration += 1 // a refresh started from the old result must not overwrite this
                 apply(shown)
                 phase = .finished(remaining)
             }
