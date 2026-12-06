@@ -197,7 +197,8 @@ final class DuplicatesModel {
                 if !copies.contains(kept) {
                     selected.remove(kept)
                 } else if group.files.allSatisfy({ selected.contains($0.url) }) {
-                    // Never the whole group: the files chosen by hand in it are taken off.
+                    // Never the whole group: the files chosen by hand in it are taken off. (When every
+                    // file in it is a chosen copy, each one's content stays in its identical group.)
                     selected.subtract(group.files.map(\.url).filter { !copies.contains($0) })
                 }
             }

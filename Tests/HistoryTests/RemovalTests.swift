@@ -200,6 +200,15 @@ final class RemovalTests: XCTestCase {
         let many = RemovalExecutor.historyWarning(saved: false, kind: .trash, handled: (1...7).map { "/x/\($0).txt" })
         XCTAssertEqual(many?.contains("and 4 more"), true, many ?? "")
         XCTAssertEqual(RemovalExecutor.historyWarning(saved: false, kind: .restore, handled: ["/x/a.txt"])?.contains("in the Trash"), true)
+        let deleted = RemovalExecutor.historyWarning(saved: false, kind: .permanentDelete, handled: ["/x/a.txt"])
+        XCTAssertEqual(deleted?.contains("were deleted"), true, deleted ?? "")
+    }
+
+    /// Trashed files are named as they are called in the Trash, which may have renamed them.
+    func testTrashedFilesAreNamedAsInTheTrash() {
+        var journal = Journal(kind: .trash, removals: [RemovalEntry(original: "/x/report.pdf", size: 1)])
+        journal.removals?[0].trashed = "/Users/me/.Trash/report 2.pdf"
+        XCTAssertEqual(journal.handledPaths, ["/Users/me/.Trash/report 2.pdf"])
     }
 
     func testARestoreThatPutNothingBackIsRecordedAsFailed() async throws {

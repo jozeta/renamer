@@ -145,7 +145,7 @@ public struct DuplicateScan: Sendable {
             let named = files.filter { $0.size > 0 }
             let (pairs, blockWarnings) = Blocking().candidatePairs(named)
             warnings += blockWarnings
-            related = try score(Self.notAlike(pairs, of: named, visualGroups: visualGroups), of: named, metadata: knownMetadata)
+            related = try score(Self.notAlike(pairs, of: named, visual: visual), of: named, metadata: knownMetadata)
         }
         send(.stage(.grouping))
         groups += visualGroups
@@ -157,15 +157,13 @@ public struct DuplicateScan: Sendable {
                                potentialSaving: saving, skippedPlaceholders: skipped)
     }
 
-    /// Name pairs of files that aren't in one visually similar group. Files that look alike are shown
-    /// once, as visually similar (their names are in the evidence), also when the neighbour cap left
-    /// their own pair out of the group.
-    private static func notAlike(_ pairs: [CandidatePair], of files: [FileItem], visualGroups: [DuplicateGroup]) -> [CandidatePair] {
-        var lookAlike: [URL: Int] = [:]
-        for (number, group) in visualGroups.enumerated() { for file in group.files { lookAlike[file.url] = number } }
-        return pairs.filter { pair in
-            lookAlike[files[pair.first].url].map { $0 != lookAlike[files[pair.second].url] } ?? true
-        }
+    /// Name pairs that aren't also a visual pair: a pair that looks alike is shown once, as visually
+    /// similar (its names are in its evidence). Only direct pairs: two files joined through a chain of
+    /// weaker look-alikes keep their name pair, which may score higher than their group.
+    private static func notAlike(_ pairs: [CandidatePair], of files: [FileItem], visual: [PairScore]) -> [CandidatePair] {
+        struct Key: Hashable { let first: URL, second: URL }
+        let alike = Set(visual.flatMap { [Key(first: $0.first, second: $0.second), Key(first: $0.second, second: $0.first)] })
+        return pairs.filter { !alike.contains(Key(first: files[$0.first].url, second: files[$0.second].url)) }
     }
 
     /// `known` holds image details read already (by the image comparison).

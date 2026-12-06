@@ -105,8 +105,10 @@ private struct RenamerSettings: View {
                     .fixedSize()
                 }
             }
-            LGSettingsSection("History", footer: "Unfinished operations are always kept, so they can be recovered.") {
-                LGSettingsRow("Keep history for", description: "Older finished operations are removed when renamer starts.") {
+            LGSettingsSection("History", footer: "Unfinished operations are always kept, so they can be recovered, "
+                                + "and so are failed renames (they say where any file left behind is).") {
+                LGSettingsRow("Keep history for",
+                              description: "Older finished operations are removed when renamer starts. Failed renames are kept.") {
                     Stepper("\(settings.historyRetentionDays) days", value: $settings.historyRetentionDays, in: 1...3_650)
                         .monospacedDigit()
                 }

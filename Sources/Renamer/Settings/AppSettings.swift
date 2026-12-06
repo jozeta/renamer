@@ -26,7 +26,8 @@ final class AppSettings {
     var dateFormat: String { didSet { defaults.set(dateFormat, forKey: Keys.dateFormat) } }
     /// Numbering order for a new pipeline.
     var defaultSort: SortKey { didSet { defaults.set(defaultSort.rawValue, forKey: Keys.defaultSort) } }
-    /// Finished operations older than this are removed from History at launch.
+    /// Finished operations older than this are removed from History at launch; failed renames (and
+    /// their undos) and unfinished ones are kept.
     var historyRetentionDays: Int { didSet { defaults.set(historyRetentionDays, forKey: Keys.historyRetentionDays) } }
     /// The pipeline as the user last left it.
     var pipeline: Pipeline? { didSet { save(pipeline, as: Keys.pipeline) } }

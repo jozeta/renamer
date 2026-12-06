@@ -16,6 +16,8 @@ All notable changes to renamer are listed here, newest first.
   aren't saved), rename, delete, import and export them. Imported files are checked before use:
   size, format and version, text lengths, number ranges and regular expressions; steps that would
   fail those checks (an unfinished regular expression) can't be saved until they're fixed.
+- History keeps failed renames (and their undos) whatever the retention setting, since they say
+  where any file left behind is; failed or interrupted removals age out like finished ones.
 - A regular expression that takes too long on a name (one that backtracks without end, typed or
   from a shared preset) is stopped after a quarter of a second, and the preview names the step
   and the file instead of hanging.

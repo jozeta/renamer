@@ -63,9 +63,18 @@ final class PipelineTests: XCTestCase {
     /// Steps decoded from settings could share an id; the preview must not trap on that.
     func testStepsSharingAnIdStillRun() throws {
         let upper = step(.changeCase(.upper))
-        let pipeline = Pipeline(steps: [upper, upper, step(.regex(RegexOptions(pattern: "(", replacement: "")))])
-        _ = PipelineEngine.apply(pipeline, to: try items(["a.txt"]), context: context) // refused regex: firstProblem
         XCTAssertEqual(names(Pipeline(steps: [upper, upper]), try items(["b.txt"])), ["B.txt"])
+        // Each keeps its own settings: one id must not make both steps use the last one's expression.
+        var second = step(.regex(RegexOptions(pattern: "x", replacement: "y")))
+        let first = step(.regex(RegexOptions(pattern: "a", replacement: "b")))
+        second.id = first.id
+        XCTAssertEqual(names(Pipeline(steps: [first, second]), try items(["ax.txt"])), ["by.txt"])
+        // And a problem names the right step.
+        var broken = step(.regex(RegexOptions(pattern: "(", replacement: "")))
+        broken.id = first.id
+        let proposals = PipelineEngine.apply(Pipeline(steps: [first, broken]), to: try items(["c.txt"]), context: context)
+        guard case let .error(message) = proposals[0].status else { return XCTFail("\(proposals[0].status)") }
+        XCTAssertTrue(message.hasPrefix("Step 2:"), message)
     }
 
     func testTheSpecExamplePipeline() throws {

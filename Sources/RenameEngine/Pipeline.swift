@@ -69,6 +69,7 @@ public enum PipelineEngine {
     /// Runs the pipeline over the items. Pure apart from reading image metadata through the context.
     /// The result has one proposal per item, in the input order.
     public static func apply(_ pipeline: Pipeline, to items: [FileItem], context: RenameContext) -> [RenameProposal] {
+        let pipeline = withUniqueIDs(pipeline)
         let steps = pipeline.steps.filter { $0.isEnabled && !$0.isIncomplete }
 
         // A step that can't run (bad regex, bad template) stops the whole preview with its message.
@@ -76,7 +77,7 @@ public enum PipelineEngine {
             return items.map { RenameProposal(item: $0, newName: $0.name, status: .error(problem)) }
         }
         let (globalIndex, folderIndex) = positions(of: items, pipeline: pipeline, context: context)
-        let run = Run(steps: steps, numbers: Dictionary(pipeline.steps.enumerated().map { ($1.id, $0 + 1) }) { first, _ in first },
+        let run = Run(steps: steps, numbers: Dictionary(uniqueKeysWithValues: pipeline.steps.enumerated().map { ($1.id, $0 + 1) }),
                       templates: parsedTemplates(steps), regexes: preparedRegexes(steps), context: context)
 
         var proposals: [RenameProposal] = []
@@ -92,6 +93,16 @@ public enum PipelineEngine {
             }
         }
         return proposals
+    }
+
+    /// Steps are looked up by id, so a repeated id (from edited or damaged settings) gets a new one.
+    private static func withUniqueIDs(_ pipeline: Pipeline) -> Pipeline {
+        var seen = Set<UUID>()
+        var unique = pipeline
+        for index in unique.steps.indices where !seen.insert(unique.steps[index].id).inserted {
+            unique.steps[index].id = UUID()
+        }
+        return unique
     }
 
     private static func stopped(_ items: [FileItem], _ message: String) -> [RenameProposal] {

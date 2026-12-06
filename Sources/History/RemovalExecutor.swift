@@ -131,9 +131,11 @@ public actor RemovalExecutor {
         let names = handled.prefix(3).map { "“\((($0 as NSString).lastPathComponent))”" }.joined(separator: ", ")
             + (handled.count > 3 ? " and \(handled.count - 3) more" : "")
         let which = handled.isEmpty ? "" : " (\(names))"
-        return kind == .restore
-            ? "The history could not be saved, so History may still show these files\(which) in the Trash."
-            : "The history could not be saved, so History may not show where the files went\(which)."
+        switch kind {
+        case .restore: return "The history could not be saved, so History may still show these files\(which) in the Trash."
+        case .permanentDelete: return "The history could not be saved, so History may not show that these files\(which) were deleted."
+        default: return "The history could not be saved, so History may not show where the files went\(which)."
+        }
     }
 
     /// One failure per file that wasn't tried because the history could not be updated.

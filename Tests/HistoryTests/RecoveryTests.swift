@@ -143,7 +143,8 @@ final class RecoveryTests: XCTestCase {
         for journal in [failed, undo, interrupted] { try writer.write(journal) }
         let store = HistoryStore(directory: historyDir)
         store.prune(olderThan: 90)
-        XCTAssertEqual(store.all().map(\.id), [failed.id])
+        // The undo is kept with it, or the failed rename would look not undone (and undoable) again.
+        XCTAssertEqual(Set(store.all().map(\.id)), [failed.id, undo.id])
     }
 
     func testOnlyFailedRenamesNeedAttention() {
