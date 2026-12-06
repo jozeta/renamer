@@ -48,6 +48,12 @@ Native SwiftUI and AppKit, no third-party code, no network access.
   Permanently, and Restore from History.
 - Visually similar images: pictures that show the same thing (resized, recompressed, turned) are
   found by perceptual hash (pHash, dHash or aHash) and scored up to 99 with the bits that differ.
+- Review and control: Quick Look (Space), a compare sheet with one zoom for two to four files,
+  locked folders and a "between folders only" view for comparing a backup with a working folder,
+  "not duplicates" that stay hidden, and a warning before removing from a drive without a Trash.
+- Rename steps can apply to some files only (kind, extension, name, size); collisions can be fixed
+  automatically with (2), _2 or (b); numbers as letters, Roman numerals or hex, repeated or
+  restarted; Renumber changes a number already in the name.
 - Presets: save the steps under a name, apply them later, and import or export them as files.
 - Reports: export the groups shown as CSV (for spreadsheets) or JSON, with scores, explanations and
   what is kept and chosen.
@@ -203,6 +209,7 @@ keeps them).
 | Files read at once | 4 | 1–16. More is faster on SSDs; 1–2 suits hard drives and network volumes. |
 | Scoring | see Scores | Points per signal: same name 60, similar name 50, name threshold 85 %, same size 35, similar size 10, same type 5, modified together 10, same image size 10, taken together 20. |
 | Look-alike images | 92 | 50–98. Points for two images with the same hash; each differing bit takes one off, and names and details add up to at most 99. |
+| Not duplicates | empty | The matches you hid with Not Duplicates. Show Again or Show All Again brings them back into results. |
 
 **Safety**
 
@@ -238,7 +245,7 @@ checkbox, duplicate or delete it with the row's buttons, and drag rows to reorde
 | Insert | Insert Date (created, modified, EXIF taken or now, in a chosen or custom format), Insert Folder Name (the last 1–5 folders), Insert Random Number (digits, letters or both, 1–32 characters), Insert GUID (short or full, lower or upper case), Insert File Info (size, image size, camera model, kind); each at the start, the end, a position, or before or after some text, with a separator |
 | Case | lowercase, UPPERCASE, Title Case, Smart Title Case (small words such as "of", "and", "och" stay lower case), Sentence case, First letter capital, tOGGLE cASE, camelCase, PascalCase, snake_case, kebab-case, SCREAMING_SNAKE_CASE, rAnDoM cAsE |
 | Regex | Regex Replace (`$1`, `${name}` in the replacement; first, last or all matches; ignore case, multiline), Regex Extract (keep the match or one group) |
-| Numbering | Number: start, step, digits, before or after the name, separator, start again in each folder |
+| Numbering | Number: start, step, digits, style (1 2 3, a b c, A B C, i ii iii, I II III, hex), the same number for every N files, start again after N numbers (1 2 3 1 2 3) or in each folder, before or after the name, separator. Renumber: change a number already in the name (the first to sixth, or the last), keeping its digits, e.g. `IMG_0007` + 100 → `IMG_0107` |
 | Template | Replace the name with a template of tokens |
 
 Regex examples:
@@ -253,6 +260,20 @@ Regex examples:
 Random values (Insert Random Number, Insert GUID, rAnDoM cAsE) stay the same while you edit, so the
 preview shows the names you will get; New Random Values in the step's settings rolls new ones. A
 value a file doesn't have (an EXIF date of a text file) leaves its name as it is, with a warning.
+
+**Apply a step to some files only.** Under a step's settings, turn on Only for some files and add
+up to five tests: kind of file, extensions, name contains, name matches (a regular expression), size
+between, or is a folder; each can be negated ("is not"), and the step runs when all or any of them
+match. Tests look at the original file, not at the name built so far. A step with a condition shows
+a filter icon in the list, and its numbers (Number, `{counter}`) count only the files it applies to,
+so `a.jpg`, `b.txt`, `c.jpg` with a Number step for images gives `a_001`, `b`, `c_002`.
+
+**Fix name collisions automatically.** If names collide (under the numbering order) is *Show as a
+problem* by default, so a collision stops that row. Choose *Add (2), (3) …*, *Add _2, _3 …* or *Add (b), (c) …*
+and the second and later files with the same new name get the next free one (`photo.jpg`,
+`photo (2).jpg`), skipping names already taken in the folder or by another row. The added text is
+shown with an orange badge in New Name; files keep their extension. Rename Selected works the
+names out again for the selected rows only.
 
 A regex step without a pattern does nothing yet; a pattern with a mistake shows the problem under
 the field and marks every row until it is fixed.
@@ -272,6 +293,10 @@ the field and marks every row until it is fixed.
 | `{{`, `}}` | a literal brace |
 
 A value that is missing (an image without EXIF) is left empty and the row gets a warning.
+
+**Quick Look.** Select files in the list or in a duplicate group and press Space (or ⌘Y, or
+Control-click → Quick Look) to see them in the Quick Look panel; it follows the selection while it
+is open. Files in iCloud that aren't downloaded are never previewed (that would download them).
 
 **Read the preview.** Original shows removed text struck through in red; New Name shows added
 text in the accent colour. Show: All, Changed, or Problems (rows that can't be renamed or have a
@@ -320,6 +345,18 @@ extensions (`jpg, psd`) to search only those; nothing chosen searches every file
 bar shows the whole search, with its stage ("2 of 5: Comparing contents"), the files done and, once
 it can tell, the time left.
 
+**Keep a folder whole (lock).** In the folder list, click a folder's lock to keep everything in it:
+nothing there is chosen for removal, by the rules or by hand, and the kept file of a group is chosen
+from locked folders first. Use it for a backup or for your originals. Locking takes the folder's
+files out of the selection at once. Files in protected folders, and inside Photos, Lightroom
+(`.lrlibrary`, `.lrdata`) and Capture One (`.cocatalog`, `.cosessiondb`) libraries, show a lock
+too, with the reason on hover. Locks last for the window's session.
+
+**Compare one folder with another.** Add two or more folders, search, then tick *Between folders
+only* above the results: only matches between different folders are shown, not copies inside one
+folder (no new search). The Folder column then reads "Backup ▸ 2019". Together with a lock on the
+backup, the rules choose the copies in the working folder.
+
 **Read the results.** Groups are listed with their score, file count, size and, for identical
 groups, how much keeping one copy would free ("up to": APFS clones already share storage). Show
 All, Identical or Likely Related, choose kinds of file in the kinds menu (a group shows when it has a
@@ -327,6 +364,19 @@ file of a chosen kind; no new search), and set the lowest score shown. Select a 
 (with thumbnails for images on this Mac), the shared hash, and for likely-related groups every pair
 with each point of its score. Double-click a file, or Control-click → Show in Finder. Notes lists
 files that couldn't be read and other limits. A search changes nothing on disk.
+
+**Compare files side by side.** Compare… in a group's bar shows two to four of its files next to
+each other (the rows you selected, or the first four with the kept file first): one zoom for all
+(Fit, −, +, ⌘− and ⌘=), drag a picture to move all of them, and their size, dimensions, dates,
+camera and folder, with the values that differ highlighted. Show only differences is on by
+default. Each column has its own Remove switch.
+
+**Not duplicates.** Not Duplicates in a group's bar hides the group, now and in every later search;
+Control-click a file → Not a Duplicate of the Others takes only that file out. The results line
+says how many groups were hidden. Settings → Duplicates → Not duplicates lists the hidden matches
+(newest first); Show Again brings back the ones you select. The list is kept in
+`~/Library/Application Support/renamer/ignored-matches.json`, by path, at most 50,000 matches: a
+file that is moved or renamed is matched again.
 
 **Scores.** A score is how much evidence there is, not a probability.
 
@@ -370,7 +420,9 @@ summary first: every file with its full path and size, files that aren't identic
 folders that can't be removed and why, and the space freed. If every file of a group is ticked,
 you confirm that separately. Each file is checked again just before it goes: one that was changed,
 replaced or removed since the search is left alone and reported. A file is never deleted instead
-when its volume has no Trash. Removed files leave the results and the Renamer list.
+when its volume has no Trash: the summary warns "This drive has no Trash. These files can only be
+deleted permanently and can't be restored from History." and Move to Trash leaves them where they
+are, listed as not removed. Removed files leave the results and the Renamer list.
 
 **Delete permanently.** More → Delete Permanently… (or Duplicates → Delete Chosen Files
 Permanently…) skips the Trash. The summary needs a ticked "I understand these files can't be
@@ -390,7 +442,7 @@ is UTF-8 with a byte order mark; a cell that starts with `=`, `+`, `-` or `@` ge
 spreadsheets show it as text instead of running it.
 
 **Keyboard shortcuts.** ⌘1 Renamer · ⌘2 Duplicates · ⌘3 History · ⌘O add files · ⌘R rename all · ⇧⌘R rename selected · ⌥⌘Z undo last
-rename · ⌘⌫ move chosen duplicates to the Trash · ⌥⌘I inspector · Delete remove rows from the list · ⌘, settings.
+rename · ⌘⌫ move chosen duplicates to the Trash · Space or ⌘Y Quick Look · ⌥⌘I inspector · Delete remove rows from the list · ⌘, settings.
 
 **When something can't be read.** The status bar shows "N could not be read"; click it for the
 paths and reasons (usually permissions or macOS privacy settings).

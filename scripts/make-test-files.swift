@@ -306,6 +306,23 @@ image(insert + "IMG_2041.jpg", Picture(hue: 0.6), taken: "2023:08:12 18:45:00", 
 file(insert + "parseHTTPResponse.swift", "Case styles: snake_case gives parse_http_response.\n")
 file(insert + "the lord of the rings.txt", "Smart Title Case: The Lord of the Rings.\n")
 
+let collide = "1 Rename/Collisions to fix/"
+for name in ["Beach.jpg", "beach.JPG", "BEACH.jpeg", "Beach (2).jpg", "summer.txt", "Summer.txt"] {
+    file(collide + name, "Lowercase all, then If names collide → Add (2), (3) …: beach (2) is taken, so the next is (3).\n")
+}
+
+let conditions = "1 Rename/Numbering and conditions/"
+for (index, name) in ["a.jpg", "b.txt", "c.jpg", "d.png", "e.txt", "f.jpg", "g.jpg"].enumerated() {
+    file(conditions + name, bytes(1_000 + index * 500, seed: UInt64(300 + index)))
+}
+for page in [7, 8, 12] { file(conditions + String(format: "IMG_%04d.jpg", page), bytes(2_000, seed: UInt64(320 + page))) }
+file(conditions + "chapter 2 part 3.txt", "Renumber the second number (block 2), or the last.\n")
+file(conditions + "READ ME.txt", """
+    Number with Only for some files → Kind is Images: a_001, b, c_002 …
+    Number style a b c or I II III; Use each number 2 times; Start again after 3 numbers.
+    Renumber + 100 on IMG_0007 gives IMG_0107 (digits kept).
+    """)
+
 // MARK: - 2 Duplicates
 
 let identical = "2 Duplicates/Identical/"
@@ -383,6 +400,21 @@ chmod(path(damaged + "unreadable.txt"), 0o000)
 
 file("2 Duplicates/.hidden duplicate of letter.txt", letter)
 
+// Two folders to search together: lock Backup, tick Between folders only.
+let backup = "2 Duplicates/Backup vs working/Backup/"
+let working = "2 Duplicates/Backup vs working/Working/"
+for index in 1...4 {
+    let photo = bytes(60_000, seed: UInt64(400 + index))
+    file(backup + "2019/photo \(index).jpg", photo)
+    file(working + "Sorted/photo \(index) edited name.jpg", photo)
+}
+let twice = bytes(30_000, seed: 410)
+file(working + "notes.pdf", twice)
+file(working + "Old/notes.pdf", twice)   // a copy inside Working only: hidden by Between folders only
+let catalogue = bytes(40_000, seed: 411)
+file(backup + "Catalog.lrlibrary/Previews/preview.dat", catalogue)
+file(working + "preview copy.dat", catalogue)   // the copy inside the Lightroom library is locked
+
 // MARK: - Guide
 
 file("READ ME.txt", """
@@ -402,6 +434,8 @@ file("READ ME.txt", """
       Failures                   a locked file and a read-only folder: renames fail per file and are reported
       Insert and pad             dates, folder names, random values and GUIDs to insert; numbers to pad;
                                  punctuation and emoji to remove; long names; extensions to change; case styles
+      Collisions to fix          names that collide after Lowercase, one (2) already taken
+      Numbering and conditions   jpg/txt/png to number only some of; IMG_ numbers to renumber
 
     2 Duplicates
       Identical                  the same zip, letter and photo in several folders, a hard link, an APFS clone
@@ -414,6 +448,8 @@ file("READ ME.txt", """
       Likely related names       Budget/Thesis versions with different content; a numbered scan series
       Damaged and odd            random bytes named .jpg, a truncated JPEG, text named .png, an unreadable file
       .hidden duplicate          a hidden copy of the letter (shown only with hidden files included)
+      Backup vs working          search both folders: lock Backup, tick Between folders only; a copy
+                                 inside a Lightroom library (.lrlibrary) is always locked
 
     Run the script again to start over: it unlocks and deletes this folder first.
     """)
