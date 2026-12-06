@@ -10,6 +10,8 @@ struct ComparisonView: View {
     @Bindable var model: DuplicatesModel
     /// Rows selected in the table (for Quick Look), not the files chosen for removal.
     @State private var selectedRows = Set<URL>()
+    /// The files open in the compare sheet.
+    @State private var comparing: [FileItem]?
 
     private var keeper: URL { model.keeper(of: group) }
     private var selectedHere: Int { group.files.filter { model.isSelected($0.url) }.count }
@@ -90,6 +92,11 @@ struct ComparisonView: View {
             if !group.pairs.isEmpty { pairs }
         }
         .padding(12)
+        .sheet(isPresented: Binding(get: { comparing != nil }, set: { if !$0 { comparing = nil } })) {
+            if let comparing {
+                CompareSheet(group: group, files: comparing, model: model) { self.comparing = nil }
+            }
+        }
     }
 
     private var header: some View {
@@ -117,6 +124,8 @@ struct ComparisonView: View {
                       : "These files aren't identical. Choose every file but the one the rules keep, in this group only.")
             Button("Invert") { model.invert(group) }
                 .help("Swap chosen and kept files. At least one file stays.")
+            Button("Compare…") { comparing = CompareDetails.files(for: group, selected: selectedRows, keeper: keeper) }
+                .help("Show the files side by side, with one zoom for all. Select 2–4 rows to choose which.")
             Button("Not Duplicates") { model.dismiss(group) }
                 .help("Hide this group, now and in later searches. Settings → Duplicates lists what you hid.")
         }
