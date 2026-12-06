@@ -23,8 +23,8 @@ Started 2026-12-03.
   Every group gets a 0–100 score that explains itself point by point; only identical content
   scores 100. A search never moves or deletes anything. Then choose which copies to remove: rules
   pick a file to keep in every identical group, you change what you like, and the chosen files go
-  to the Trash after a full summary. Restore them from History. (Coming next: visually similar
-  images.)
+  to the Trash after a full summary. Restore them from History. Similar images are found too, and
+  a search can be limited to kinds of file (images, videos, …) or extensions.
 
 Native SwiftUI and AppKit, no third-party code, no network access.
 
@@ -32,13 +32,17 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 
 ### 0.1.0 (in development)
 
-- The Renamer: 17 kinds of rename steps, tokens and templates, a live preview with highlighted
+- The Renamer: 26 kinds of rename steps (insert a date, folder name, random number, GUID or file
+  details; pad numbers; change the extension; 13 case styles including camelCase and snake_case),
+  tokens and templates, a live preview with highlighted
   changes, collision and validity checks, and a confirmation listing every change.
 - Safe renaming: every item first gets a temporary name, then its new name, so swaps and cycles
   work; any failure puts every item back. Every step is written to a journal on disk first.
 - History with undo, and recovery of an interrupted rename at the next start.
 - Duplicates: identical files by size and hash (SHA-256, or SHA-1/MD5 for compatibility) with a
-  hash cache, and likely-related files by name and details, each scored with its evidence.
+  hash cache, and likely-related files by name and details, each scored with its evidence. One
+  progress bar for the whole search with its stage and the time left; search only some kinds of
+  file, and filter the results by kind.
 - Removing duplicates: rules for which file to keep (oldest, newest, largest, smallest, shortest
   path, a preferred folder), a summary of every file first, Move to Trash, a separate Delete
   Permanently, and Restore from History.
@@ -230,8 +234,9 @@ checkbox, duplicate or delete it with the row's buttons, and drag rows to reorde
 
 | Group | Steps |
 |---|---|
-| Text | Replace Text, Insert Text (with tokens), Remove Text, Remove Characters (a range), Remove First / Last Characters, Trim Spaces, Collapse Repeated Spaces, Replace Spaces, Replace Characters, Remove Accents (å → a), Normalize Unicode (NFC / NFD) |
-| Case | lowercase, UPPERCASE, Title Case, Sentence case, tOGGLE cASE |
+| Text | Replace Text, Insert Text (with tokens), Remove Text, Remove Characters (a range), Remove First / Last Characters, Trim Spaces, Collapse Repeated Spaces, Replace Spaces, Replace Characters, Remove Accents (å → a), Normalize Unicode (NFC / NFD), Pad Numbers (`track 1` → `track 01`), Remove by Kind (digits, punctuation, symbols, emoji, spaces, or everything but letters, digits and spaces), Shorten (keep the first N characters), Change Extension (or remove it; folders keep theirs) |
+| Insert | Insert Date (created, modified, EXIF taken or now, in a chosen or custom format), Insert Folder Name (the last 1–5 folders), Insert Random Number (digits, letters or both, 1–32 characters), Insert GUID (short or full, lower or upper case), Insert File Info (size, image size, camera model, kind); each at the start, the end, a position, or before or after some text, with a separator |
+| Case | lowercase, UPPERCASE, Title Case, Smart Title Case (small words such as "of", "and", "och" stay lower case), Sentence case, First letter capital, tOGGLE cASE, camelCase, PascalCase, snake_case, kebab-case, SCREAMING_SNAKE_CASE, rAnDoM cAsE |
 | Regex | Regex Replace (`$1`, `${name}` in the replacement; first, last or all matches; ignore case, multiline), Regex Extract (keep the match or one group) |
 | Numbering | Number: start, step, digits, before or after the name, separator, start again in each folder |
 | Template | Replace the name with a template of tokens |
@@ -244,6 +249,10 @@ Regex examples:
 | `(?<show>.+)\.S(?<s>\d+)E(?<e>\d+).*` | `${show} ${s}x${e}` | `Show.S01E02.1080p` → `Show 01x02` |
 | `\s*\(\d+\)$` | (empty) | `report (2)` → `report` |
 | `^(.+), (.+)$` | `$2 $1` | `Smith, Anna` → `Anna Smith` |
+
+Random values (Insert Random Number, Insert GUID, rAnDoM cAsE) stay the same while you edit, so the
+preview shows the names you will get; New Random Values in the step's settings rolls new ones. A
+value a file doesn't have (an EXIF date of a text file) leaves its name as it is, with a warning.
 
 A regex step without a pattern does nothing yet; a pattern with a mistake shows the problem under
 the field and marks every row until it is fixed.
@@ -306,10 +315,15 @@ compares sizes first, then reads the start and end of files of the same size, th
 only where those still match, so most files are never read in full. Hashes are cached in
 `~/Library/Application Support/renamer/hash-cache.sqlite` and reused while a file is unchanged.
 Cancel stops at once. Folder scans follow Settings → Scanning (subfolders, hidden files, packages).
+Under File types, choose kinds (Images, Videos, Audio, Documents, Archives, Other) or type
+extensions (`jpg, psd`) to search only those; nothing chosen searches every file. While it runs, one
+bar shows the whole search, with its stage ("2 of 5: Comparing contents"), the files done and, once
+it can tell, the time left.
 
 **Read the results.** Groups are listed with their score, file count, size and, for identical
 groups, how much keeping one copy would free ("up to": APFS clones already share storage). Show
-All, Identical or Likely Related, and set the lowest score shown. Select a group to see its files
+All, Identical or Likely Related, choose kinds of file in the kinds menu (a group shows when it has a
+file of a chosen kind; no new search), and set the lowest score shown. Select a group to see its files
 (with thumbnails for images on this Mac), the shared hash, and for likely-related groups every pair
 with each point of its score. Double-click a file, or Control-click → Show in Finder. Notes lists
 files that couldn't be read and other limits. A search changes nothing on disk.

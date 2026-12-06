@@ -2,6 +2,8 @@
 // Builds a folder of sample files for trying renamer by hand: every rename and duplicate scenario
 // the app handles, including the awkward ones (Unicode forms, collisions, locked files, broken
 // images, look-alike pictures, a crowd of near-identical screenshots).
+// One list of scenarios reads best as one script.
+// swiftlint:disable file_length
 //
 //   swift scripts/make-test-files.swift [folder]     (default: ~/Desktop/renamer-test-files)
 //   open -a dist/renamer.app ~/Desktop/renamer-test-files
@@ -286,6 +288,24 @@ file(failures + "Read-only folder/can't rename me 1.txt", "The folder is read-on
 file(failures + "Read-only folder/can't rename me 2.txt", "The folder is read-only.\n")
 chmod(path(failures + "Read-only folder"), 0o555)
 
+let insert = "1 Rename/Insert and pad/"
+file(insert + "Season 2/Episode 1.txt", "Insert Folder Name (2 levels) gives \"Insert and pad - Season 2\".\n",
+     modified: date("2022-05-14 09:30"))
+file(insert + "Season 2/Episode 2.txt", "Pad Numbers: Episode 2 → Episode 02.\n", modified: date("2022-05-21 09:30"))
+file(insert + "Season 2/Episode 10.txt", "Pad Numbers leaves numbers already long enough.\n",
+     modified: date("2022-07-16 09:30"))
+file(insert + "track 1 of 12.mp3", bytes(4_000, seed: 21))
+file(insert + "track 7 of 12.mp3", bytes(4_000, seed: 22))
+file(insert + "Report #3 (final), 2024 🎉.txt", "Remove by Kind: punctuation, symbols, emoji, digits.\n")
+file(insert + "A very long name that goes on and on about a summer trip to the coast and back again.txt",
+     "Shorten keeps the first characters.\n")
+file(insert + "photo.JPEG", bytes(2_000, seed: 23))
+file(insert + "notes.markdown", "Change Extension: .markdown → .md.\n")
+file(insert + "no extension", "Change Extension adds one.\n")
+image(insert + "IMG_2041.jpg", Picture(hue: 0.6), taken: "2023:08:12 18:45:00", camera: ("Canon", "Canon EOS R6"))
+file(insert + "parseHTTPResponse.swift", "Case styles: snake_case gives parse_http_response.\n")
+file(insert + "the lord of the rings.txt", "Smart Title Case: The Lord of the Rings.\n")
+
 // MARK: - 2 Duplicates
 
 let identical = "2 Duplicates/Identical/"
@@ -380,6 +400,8 @@ file("READ ME.txt", """
       Regular expressions        names to extract from or reorder, and one that makes a bad pattern run away
       Links and packages         symbolic links (to a file, to a folder, broken), .rtfd and .bundle packages
       Failures                   a locked file and a read-only folder: renames fail per file and are reported
+      Insert and pad             dates, folder names, random values and GUIDs to insert; numbers to pad;
+                                 punctuation and emoji to remove; long names; extensions to change; case styles
 
     2 Duplicates
       Identical                  the same zip, letter and photo in several folders, a hard link, an APFS clone

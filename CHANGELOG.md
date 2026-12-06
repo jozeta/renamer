@@ -4,6 +4,17 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+- New rename steps: Insert Date (created, modified, EXIF taken or now, in a chosen or custom
+  format), Insert Folder Name, Insert Random Number, Insert GUID, Insert File Info (size, image
+  size, camera model, kind), Pad Numbers, Remove by Kind (digits, punctuation, symbols, emoji,
+  spaces), Shorten and Change Extension. Random values stay put while editing; New Random Values
+  rolls new ones.
+- More case styles: Smart Title Case, First letter capital, camelCase, PascalCase, snake_case,
+  kebab-case, SCREAMING_SNAKE_CASE and rAnDoM cAsE.
+- Duplicates: one progress bar for the whole search, with its stage ("2 of 5"), the files done and
+  the time left.
+- Duplicates: search only some kinds of file (images, videos, audio, documents, archives, other)
+  or extensions, and filter the results by kind without a new search.
 - Fixed: the app used a full processor core while idle, which made it slow and kept the window and
   the divider from staying where they were dragged. Both now resize freely, and the side panes can
   be made wider (up to 720 points).
