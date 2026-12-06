@@ -165,9 +165,16 @@ public extension Journal {
     /// Files this removal or restore actually handled: trashed, deleted or put back.
     var completedRemovals: Int { (removals ?? []).count(where: isHandled) }
 
-    /// The files handled, in order: where a trashed file is now (the Trash may have renamed it),
-    /// otherwise its original path.
-    var handledPaths: [String] { (removals ?? []).filter(isHandled).map { kind == .trash ? $0.trashed ?? $0.original : $0.original } }
+    /// The files handled, in order, quoted by name; a trashed file the Trash renamed also by its name there.
+    var handledNames: [String] {
+        (removals ?? []).filter(isHandled).map { entry in
+            let name = (entry.original as NSString).lastPathComponent
+            guard kind == .trash, let trashed = entry.trashed.map({ ($0 as NSString).lastPathComponent }), trashed != name else {
+                return "“\(name)”"
+            }
+            return "“\(name)” (in the Trash as “\(trashed)”)"
+        }
+    }
 
     private func isHandled(_ entry: RemovalEntry) -> Bool {
         switch kind {

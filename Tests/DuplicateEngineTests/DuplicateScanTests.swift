@@ -1,5 +1,5 @@
 import XCTest
-import FileCore
+@testable import FileCore
 @testable import DuplicateEngine
 
 private final class SlowReader: HashReader, @unchecked Sendable {
@@ -95,5 +95,26 @@ final class DuplicateScanTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertLessThanOrEqual(reader.reads, readsAtCancel + 4, "no new reads start after cancelling")
         XCTAssertLessThan(reader.reads, 30)
+    }
+
+    /// A name pair is dropped when its files already show as alike at least as strongly: a direct image
+    /// pair, or one look-alike group scoring as high. A weaker chain doesn't hide a strong name match.
+    func testNamePairsAlreadyShownAsAlikeAreDropped() {
+        func item(_ name: String) -> FileItem {
+            let url = URL(fileURLWithPath: "/x/\(name)")
+            return FileItem(url: url, name: name, parentName: "x", isDirectory: false, isPackage: false, isSymlink: false,
+                            isHidden: false, size: 1, created: nil, modified: nil, accessed: nil, contentType: nil,
+                            fileID: nil, volumeID: nil, isReadable: true, isWritable: true, isCloudPlaceholder: false)
+        }
+        let (one, two, three, four) = (item("a.jpg"), item("b.jpg"), item("c.jpg"), item("d.jpg"))
+        func pair(_ lhs: FileItem, _ rhs: FileItem, _ score: Int) -> PairScore {
+            PairScore(first: lhs.url, second: rhs.url, score: score, evidence: [])
+        }
+        let visual = [pair(one, two, 97), pair(two, three, 55), pair(three, four, 90)]
+        let groups = [DuplicateGroup(kind: .visuallySimilar, files: [one, two, three, four], score: 55, evidence: [])]
+        let names = [pair(one, two, 99), pair(one, three, 95), pair(two, four, 50)]
+        let kept = DuplicateScan.notShownAsAlike(names, visual: visual, groups: groups)
+        // a–b is a direct image pair; b–d scores no higher than their group; a–c is a strong match only by name.
+        XCTAssertEqual(kept.map { [$0.first.lastPathComponent, $0.second.lastPathComponent] }, [["a.jpg", "c.jpg"]])
     }
 }

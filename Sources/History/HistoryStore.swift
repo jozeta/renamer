@@ -48,9 +48,15 @@ public final class HistoryStore: Sendable {
     public func prune(olderThan days: Int, now: Date = Date()) {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         let journals = all()
-        let kept = Set(journals.filter { $0.needsRecovery || $0.needsAttention }.map(\.id))
-        for journal in journals where journal.created < cutoff && !kept.contains(journal.id)
-            && !(journal.undoOf.map(kept.contains) ?? false) {
+        // Kept journals, and every undo of one (and undo of that undo, and so on).
+        var kept = Set(journals.filter { $0.needsRecovery || $0.needsAttention }.map(\.id))
+        var grew = true
+        while grew {
+            let undos = journals.filter { !kept.contains($0.id) && ($0.undoOf.map(kept.contains) ?? false) }
+            kept.formUnion(undos.map(\.id))
+            grew = !undos.isEmpty
+        }
+        for journal in journals where journal.created < cutoff && !kept.contains(journal.id) {
             try? FileManager.default.removeItem(at: JournalReader.journalURL(id: journal.id, in: directory))
             try? FileManager.default.removeItem(at: JournalReader.progressURL(id: journal.id, in: directory))
         }

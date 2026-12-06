@@ -125,10 +125,10 @@ public actor RemovalExecutor {
     }
 
     /// What to tell the user when the finished journal couldn't be `saved`, or nil when it was. The
-    /// files `handled` are named, since History may not know about them.
+    /// files `handled` (quoted names) are listed, since History may not know about them.
     static func historyWarning(saved: Bool, kind: Journal.Kind, handled: [String]) -> String? {
         guard !saved else { return nil }
-        let names = handled.prefix(3).map { "“\((($0 as NSString).lastPathComponent))”" }.joined(separator: ", ")
+        let names = handled.prefix(3).joined(separator: ", ")
             + (handled.count > 3 ? " and \(handled.count - 3) more" : "")
         let which = handled.isEmpty ? "" : " (\(names))"
         switch kind {
@@ -208,7 +208,7 @@ public actor RemovalExecutor {
         let saved = (try? writer.write(final)) != nil
         writer.close(final.id)
         return RemovalOutcome(journal: final, done: done, failures: final.failures, freed: freed,
-                              historyWarning: Self.historyWarning(saved: saved, kind: final.kind, handled: final.handledPaths))
+                              historyWarning: Self.historyWarning(saved: saved, kind: final.kind, handled: final.handledNames))
     }
 
     /// Why the file at `path` is no longer the one in the summary, or nil when it still is.

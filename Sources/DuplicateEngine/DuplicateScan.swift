@@ -145,7 +145,7 @@ public struct DuplicateScan: Sendable {
             let named = files.filter { $0.size > 0 }
             let (pairs, blockWarnings) = Blocking().candidatePairs(named)
             warnings += blockWarnings
-            related = try score(Self.notAlike(pairs, of: named, visual: visual), of: named, metadata: knownMetadata)
+            related = Self.notShownAsAlike(try score(pairs, of: named, metadata: knownMetadata), visual: visual, groups: visualGroups)
         }
         send(.stage(.grouping))
         groups += visualGroups
@@ -157,13 +157,20 @@ public struct DuplicateScan: Sendable {
                                potentialSaving: saving, skippedPlaceholders: skipped)
     }
 
-    /// Name pairs that aren't also a visual pair: a pair that looks alike is shown once, as visually
-    /// similar (its names are in its evidence). Only direct pairs: two files joined through a chain of
-    /// weaker look-alikes keep their name pair, which may score higher than their group.
-    private static func notAlike(_ pairs: [CandidatePair], of files: [FileItem], visual: [PairScore]) -> [CandidatePair] {
+    /// Name pairs not already shown as alike: a pair that looks alike is shown once, as visually similar
+    /// (its names are in its evidence). That is a direct image pair, or two files in one look-alike group
+    /// scoring at least as high (the neighbour cap may have left their own pair out). A group joined by a
+    /// weaker chain doesn't hide a stronger name match.
+    static func notShownAsAlike(_ related: [PairScore], visual: [PairScore], groups: [DuplicateGroup]) -> [PairScore] {
         struct Key: Hashable { let first: URL, second: URL }
         let alike = Set(visual.flatMap { [Key(first: $0.first, second: $0.second), Key(first: $0.second, second: $0.first)] })
-        return pairs.filter { !alike.contains(Key(first: files[$0.first].url, second: files[$0.second].url)) }
+        var groupOf: [URL: Int] = [:]
+        for (number, group) in groups.enumerated() { for file in group.files { groupOf[file.url] = number } }
+        return related.filter { pair in
+            if alike.contains(Key(first: pair.first, second: pair.second)) { return false }
+            guard let number = groupOf[pair.first], number == groupOf[pair.second] else { return true }
+            return pair.score > groups[number].score
+        }
     }
 
     /// `known` holds image details read already (by the image comparison).

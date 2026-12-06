@@ -194,21 +194,23 @@ final class RemovalTests: XCTestCase {
     /// end, the user is warned separately (History may not know where the files went).
     func testAHistoryThatCantBeSavedIsAWarningNotAFailure() {
         XCTAssertNil(RemovalExecutor.historyWarning(saved: true, kind: .trash, handled: ["/x/a.txt"]))
-        let trashed = RemovalExecutor.historyWarning(saved: false, kind: .trash, handled: ["/x/a.txt", "/x/b.txt"])
+        let trashed = RemovalExecutor.historyWarning(saved: false, kind: .trash, handled: ["“a.txt”", "“b.txt”"])
         XCTAssertEqual(trashed?.contains("where the files went"), true)
         XCTAssertEqual(trashed?.contains("“a.txt”, “b.txt”"), true, "the files are named: \(trashed ?? "")")
-        let many = RemovalExecutor.historyWarning(saved: false, kind: .trash, handled: (1...7).map { "/x/\($0).txt" })
+        let many = RemovalExecutor.historyWarning(saved: false, kind: .trash, handled: (1...7).map { "“\($0).txt”" })
         XCTAssertEqual(many?.contains("and 4 more"), true, many ?? "")
-        XCTAssertEqual(RemovalExecutor.historyWarning(saved: false, kind: .restore, handled: ["/x/a.txt"])?.contains("in the Trash"), true)
-        let deleted = RemovalExecutor.historyWarning(saved: false, kind: .permanentDelete, handled: ["/x/a.txt"])
+        XCTAssertEqual(RemovalExecutor.historyWarning(saved: false, kind: .restore, handled: ["“a.txt”"])?.contains("in the Trash"), true)
+        let deleted = RemovalExecutor.historyWarning(saved: false, kind: .permanentDelete, handled: ["“a.txt”"])
         XCTAssertEqual(deleted?.contains("were deleted"), true, deleted ?? "")
     }
 
-    /// Trashed files are named as they are called in the Trash, which may have renamed them.
-    func testTrashedFilesAreNamedAsInTheTrash() {
-        var journal = Journal(kind: .trash, removals: [RemovalEntry(original: "/x/report.pdf", size: 1)])
+    /// Trashed files are named as they were, and as they are called in the Trash when it renamed them.
+    func testTrashedFilesAreNamedAsBeforeAndAsInTheTrash() {
+        var journal = Journal(kind: .trash, removals: [RemovalEntry(original: "/x/report.pdf", size: 1),
+                                                       RemovalEntry(original: "/x/notes.txt", size: 1)])
         journal.removals?[0].trashed = "/Users/me/.Trash/report 2.pdf"
-        XCTAssertEqual(journal.handledPaths, ["/Users/me/.Trash/report 2.pdf"])
+        journal.removals?[1].trashed = "/Users/me/.Trash/notes.txt"
+        XCTAssertEqual(journal.handledNames, ["“report.pdf” (in the Trash as “report 2.pdf”)", "“notes.txt”"])
     }
 
     func testARestoreThatPutNothingBackIsRecordedAsFailed() async throws {

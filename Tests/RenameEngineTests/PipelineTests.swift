@@ -61,6 +61,13 @@ final class PipelineTests: XCTestCase {
     }
 
     /// Steps decoded from settings could share an id; the preview must not trap on that.
+    func testRepeatedStepIDsGetNewOnes() {
+        let upper = step(.changeCase(.upper))
+        let unique = Pipeline(steps: [upper, upper, step(.trim)]).withUniqueIDs()
+        XCTAssertEqual(Set(unique.steps.map(\.id)).count, 3)
+        XCTAssertEqual(unique.steps[0].id, upper.id, "the first keeps its id")
+    }
+
     func testStepsSharingAnIdStillRun() throws {
         let upper = step(.changeCase(.upper))
         XCTAssertEqual(names(Pipeline(steps: [upper, upper]), try items(["b.txt"])), ["B.txt"])

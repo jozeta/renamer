@@ -74,7 +74,7 @@ final class AppSettings {
         defaultSort = defaults.string(forKey: Keys.defaultSort).flatMap(SortKey.init) ?? .naturalName
         let days = defaults.object(forKey: Keys.historyRetentionDays) as? Int
         historyRetentionDays = days.map { max($0, 1) } ?? Self.defaultHistoryRetentionDays
-        pipeline = Self.load(Pipeline.self, from: defaults, key: Keys.pipeline)
+        pipeline = Self.load(Pipeline.self, from: defaults, key: Keys.pipeline)?.withUniqueIDs()
         // Checked like an imported file: one that fails the checks is left out.
         presets = (Self.load([RenamePreset].self, from: defaults, key: Keys.presets) ?? []).filter { PresetCodec.problem(in: $0) == nil }
         duplicateOptions = (Self.load(DuplicateScanOptions.self, from: defaults, key: Keys.duplicateOptions)

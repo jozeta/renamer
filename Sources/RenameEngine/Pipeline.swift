@@ -16,6 +16,17 @@ public struct Pipeline: Codable, Sendable, Equatable {
     public var sort: SortKey
     public var ascending: Bool
 
+    /// Steps are looked up by id, so a repeated id (from edited or damaged settings) gets a new one; the
+    /// first keeps its own.
+    public func withUniqueIDs() -> Pipeline {
+        var seen = Set<UUID>()
+        var unique = self
+        for index in unique.steps.indices where !seen.insert(unique.steps[index].id).inserted {
+            unique.steps[index].id = UUID()
+        }
+        return unique
+    }
+
     public init(steps: [RenameStep] = [], sort: SortKey = .naturalName, ascending: Bool = true) {
         self.steps = steps
         self.sort = sort
@@ -69,7 +80,7 @@ public enum PipelineEngine {
     /// Runs the pipeline over the items. Pure apart from reading image metadata through the context.
     /// The result has one proposal per item, in the input order.
     public static func apply(_ pipeline: Pipeline, to items: [FileItem], context: RenameContext) -> [RenameProposal] {
-        let pipeline = withUniqueIDs(pipeline)
+        let pipeline = pipeline.withUniqueIDs()
         let steps = pipeline.steps.filter { $0.isEnabled && !$0.isIncomplete }
 
         // A step that can't run (bad regex, bad template) stops the whole preview with its message.
@@ -93,16 +104,6 @@ public enum PipelineEngine {
             }
         }
         return proposals
-    }
-
-    /// Steps are looked up by id, so a repeated id (from edited or damaged settings) gets a new one.
-    private static func withUniqueIDs(_ pipeline: Pipeline) -> Pipeline {
-        var seen = Set<UUID>()
-        var unique = pipeline
-        for index in unique.steps.indices where !seen.insert(unique.steps[index].id).inserted {
-            unique.steps[index].id = UUID()
-        }
-        return unique
     }
 
     private static func stopped(_ items: [FileItem], _ message: String) -> [RenameProposal] {

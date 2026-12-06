@@ -166,7 +166,7 @@ puts them all back.
 | Number digits | 3 (001) | Digits for a new Number step and for `{counter}` without its own format. 1–10. |
 | Date format | `yyyy-MM-dd` | Format for `{created}`, `{modified}`, `{accessed}`, `{date}`, `{now}` and `{exif.date}` without their own. Unicode date patterns (`yyyy` year, `MM` month, `dd` day, `HH` hour, `mm` minute, `ss` second); `/` and `:` are not allowed in filenames. Only a usable format is saved. |
 | Number in order of | Name (2 before 10) | The numbering order of a new pipeline: name as Finder sorts it, exact name, created, modified, size, date taken (EXIF) or the order the files were added. Each pipeline can change it. |
-| Keep history for | 90 days | Finished operations older than this are removed when renamer starts. Unfinished ones are always kept. |
+| Keep history for | 90 days | Finished operations older than this are removed when renamer starts. Unfinished ones are always kept, and so are failed renames (and their undos), since they say where any file left behind is. |
 
 The pipeline itself is remembered between launches, and so are saved presets (Reset to defaults
 keeps them).
