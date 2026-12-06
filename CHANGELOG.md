@@ -16,8 +16,9 @@ All notable changes to renamer are listed here, newest first.
   aren't saved), rename, delete, import and export them. Imported files are checked before use:
   size, format and version, text lengths, number ranges and regular expressions; steps that would
   fail those checks (an unfinished regular expression) can't be saved until they're fixed.
-- History keeps failed renames (and their undos) whatever the retention setting, since they say
-  where any file left behind is; failed or interrupted removals age out like finished ones.
+- History keeps failed renames and failed undos whatever the retention setting, since they say
+  where any file left behind is, together with the operations they belong to (the rename an undo
+  undid, and undos of undos); failed or interrupted removals age out like finished ones.
 - Likely-related files that also look alike are shown once, as visually similar, when that group
   scores at least as high; a strong name match isn't hidden behind a weaker look-alike group.
 - When the history can't be saved after a removal, the message names the files, and a trashed file

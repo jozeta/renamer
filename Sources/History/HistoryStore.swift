@@ -41,24 +41,25 @@ public final class HistoryStore: Sendable {
     }
 
     /// Deletes finished journals older than `days`. Unfinished renames (recovery needs them) and failed
-    /// renames (they say where stuck items are; an undo may not have reached one left at a temporary
-    /// name) are kept whatever their age. Removals and restores are never recovered, and a failed one
-    /// left nothing stuck, so they age out. The undo of a kept journal is kept too, or it would look
-    /// not undone (and undoable) again.
+    /// renames and undos (they say where stuck items are; an undo may not have reached one left at a
+    /// temporary name) are kept whatever their age, with their whole undo chain both ways: the undos of
+    /// a kept journal (or it would look not undone, and undoable, again) and the operation a kept undo
+    /// undid (only it records the original names). Removals and restores are never recovered, and a
+    /// failed one left nothing stuck, so they age out.
     public func prune(olderThan days: Int, now: Date = Date()) {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         let journals = all()
-        // Kept journals, with every journal in their undo chains: undos of a kept one (and undos of
-        // those), and the operation a kept undo undid (only it records the original names).
+        let ids = Set(journals.map(\.id))
+        var linked: [UUID: [UUID]] = [:] // both ways along undoOf
+        for journal in journals {
+            guard let undone = journal.undoOf, ids.contains(undone) else { continue }
+            linked[undone, default: []].append(journal.id)
+            linked[journal.id, default: []].append(undone)
+        }
         var kept = Set(journals.filter { $0.needsRecovery || $0.needsAttention }.map(\.id))
-        var grew = true
-        while grew {
-            let linked = journals.filter { journal in
-                !kept.contains(journal.id) && ((journal.undoOf.map(kept.contains) ?? false)
-                    || journals.contains { $0.undoOf == journal.id && kept.contains($0.id) })
-            }
-            kept.formUnion(linked.map(\.id))
-            grew = !linked.isEmpty
+        var work = Array(kept)
+        while let id = work.popLast() {
+            for next in linked[id] ?? [] where kept.insert(next).inserted { work.append(next) }
         }
         for journal in journals where journal.created < cutoff && !kept.contains(journal.id) {
             try? FileManager.default.removeItem(at: JournalReader.journalURL(id: journal.id, in: directory))

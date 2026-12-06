@@ -147,7 +147,6 @@ final class RecoveryTests: XCTestCase {
         XCTAssertEqual(Set(store.all().map(\.id)), [failed.id, undo.id])
     }
 
-    /// The whole chain is kept: a redo (an undo of the undo) too, or the undo would look undoable again.
     /// A failed undo is kept, and so is the rename it undid (only it records the original names).
     func testPruneKeepsTheRenameAFailedUndoUndid() throws {
         let old = Date(timeIntervalSinceNow: -400 * 86_400)
@@ -162,6 +161,7 @@ final class RecoveryTests: XCTestCase {
         XCTAssertEqual(Set(store.all().map(\.id)), [rename.id, undo.id])
     }
 
+    /// The whole chain is kept: a redo (an undo of the undo) too, or the undo would look undoable again.
     func testPruneKeepsTheUndoChainOfAKeptRename() throws {
         let old = Date(timeIntervalSinceNow: -400 * 86_400)
         var failed = Journal(created: old, kind: .rename, entries: [])
