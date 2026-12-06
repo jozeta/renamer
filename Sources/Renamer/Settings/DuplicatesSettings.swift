@@ -5,6 +5,7 @@ import DuplicateEngine
 /// Settings → Duplicates: what a duplicate search compares, and how likely-related files are scored.
 struct DuplicatesSettings: View {
     @Bindable var settings: AppSettings
+    let duplicates: DuplicatesModel
 
     private static let sizes: [(String, Int64)] = [
         ("Any size", 1), ("1 KB", 1_000), ("100 KB", 100_000), ("1 MB", 1_000_000), ("10 MB", 10_000_000), ("100 MB", 100_000_000),
@@ -91,6 +92,7 @@ struct DuplicatesSettings: View {
                         .monospacedDigit()
                 }
             }
+            IgnoredMatchesSection(model: duplicates)
             LGSettingsResetRow(action: { settings.resetToDefaults() })
         }
         .formStyle(.grouped)

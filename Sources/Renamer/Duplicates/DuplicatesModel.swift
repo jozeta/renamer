@@ -48,7 +48,7 @@ final class DuplicatesModel {
     /// Shows only groups with a file of these kinds; empty shows all. A display filter: no new search.
     var kindFilter: Set<FileKind> = []
     /// Each group's kinds of file, worked out once per result off the main thread.
-    private var groupKinds: [UUID: Set<FileKind>] = [:]
+    var groupKinds: [UUID: Set<FileKind>] = [:]
     /// Likely-related groups below this are hidden (the Settings value). Identical groups always show.
     var minimumScore: Int {
         get { settings.duplicateOptions.scoring.minimumScore }
@@ -61,22 +61,56 @@ final class DuplicatesModel {
     private(set) var selected: Set<URL> = []
     /// A removal is running.
     private(set) var isRemoving = false
+    /// Folders whose files are never chosen for removal (for this search setup only, not saved).
+    /// Set only through `setLocked` (DuplicatesModel+Shown.swift).
+    var lockedFolders: Set<URL> = []
+    /// Shows only matches between the chosen folders. A results filter: no new search.
+    var betweenFolders = false {
+        didSet { if betweenFolders != oldValue { refreshShown() } }
+    }
+    /// The result's groups after the results filters that split groups ("between folders"), worked
+    /// out off the main thread whenever the result or those filters change.
+    var shownGroups: [DuplicateGroup] = []
+    /// The folders the current result was searched in (empty when it came from the Renamer list).
+    private(set) var searchedFolders: [URL] = []
+    var shownTask: Task<Void, Never>?
+    var shownGeneration = 0
+    /// Why each protected file in the shown groups is protected, worked out with them (resolving
+    /// paths is too slow for the main thread on a large result).
+    var protectedReasons: [URL: String] = [:]
+    /// The locked folders' paths with a trailing "/".
+    var lockedPrefixes: [String] = []
 
     private let files: FileListModel
-    fileprivate let settings: AppSettings
+    let settings: AppSettings
     private let history: HistoryModel
     private let cacheURL: URL?
+    /// Matches marked "not duplicates", left out of every result. Changed through `dismiss` and
+    /// `forgetIgnored` (DuplicatesModel+Ignored.swift).
+    var ignored = IgnoredMatches()
+    /// Why the saved list couldn't be read or saved, once.
+    var ignoredWarning: String?
+    /// Groups of the current result hidden or split because of `ignored`.
+    var hiddenByIgnore = 0
+    let ignoredFile: AppDataFile?
+    var loadTask: Task<Void, Never>?
+    var saveTask: Task<Void, Never>?
+    /// Whether a file's drive has a Trash (replaced in tests).
+    var trashCheck: @Sendable (URL) -> Bool = { FileOperations.hasTrash(for: $0) }
     private var task: Task<Void, Never>?
     private var generation = 0
     /// Opened on the first scan and shared by every later one, so scans never compete for the file.
     private var cache: HashCache?
 
+    /// - Parameter ignoredFile: where the "not duplicates" list is kept; nil keeps it in memory only.
     init(files: FileListModel, settings: AppSettings, history: HistoryModel,
-         cacheURL: URL? = DuplicatesModel.defaultCacheURL) {
+         cacheURL: URL? = DuplicatesModel.defaultCacheURL, ignoredFile: AppDataFile? = nil) {
         self.files = files
         self.settings = settings
         self.history = history
         self.cacheURL = cacheURL
+        self.ignoredFile = ignoredFile
+        loadIgnored()
     }
 
     static var defaultCacheURL: URL? {
@@ -103,7 +137,7 @@ final class DuplicatesModel {
     }
 
     var visibleGroups: [DuplicateGroup] {
-        (result?.groups ?? []).filter { group in
+        shownGroups.filter { group in
             guard kindFilter.isEmpty || !(groupKinds[group.id] ?? Self.kinds(of: group)).isDisjoint(with: kindFilter) else {
                 return false
             }
@@ -139,6 +173,8 @@ final class DuplicatesModel {
         collectIssues = []
         selectedGroupID = nil
         selected = []
+        shownGroups = []
+        searchedFolders = source == .folders ? roots : []
         phase = .collecting(found: 0)
         progress = SearchProgress(options: options)
 
@@ -157,6 +193,7 @@ final class DuplicatesModel {
                     }
                 }
             }
+            await self?.loadTask?.value
             if self?.cache == nil {
                 let opened = await Task.detached { cacheURL.flatMap { try? HashCache(url: $0) } }.value
                 if self?.cache == nil { self?.cache = opened }
@@ -195,7 +232,7 @@ final class DuplicatesModel {
             // groups get nothing new chosen; only the file they now keep is taken off, unless an
             // identical group chose it (it is a copy, whatever it is like elsewhere).
             let copies = applyRules(to: nil)
-            for group in result?.groups ?? [] where group.kind != .identical {
+            for group in shownGroups where group.kind != .identical {
                 let kept = keeper(of: group)
                 if !copies.contains(kept) {
                     selected.remove(kept)
@@ -209,12 +246,13 @@ final class DuplicatesModel {
     }
 
     /// The file the rules would keep.
-    func keeper(of group: DuplicateGroup) -> URL { Selection.keeper(in: group, rules: rules) }
+    func keeper(of group: DuplicateGroup) -> URL { Selection.keeper(in: group, rules: rules, locked: isLocked) }
 
     func isSelected(_ url: URL) -> Bool { selected.contains(url) }
 
+    /// Chooses or unchooses a file; a locked one is never chosen.
     func toggle(_ url: URL) {
-        if selected.remove(url) == nil { selected.insert(url) }
+        if selected.remove(url) == nil, !isLocked(url) { selected.insert(url) }
     }
 
     /// Selects every file but the keeper: in one group, or (nil) in every identical group. Groups of
@@ -222,10 +260,10 @@ final class DuplicatesModel {
     /// Returns the files it chose.
     @discardableResult
     func applyRules(to group: DuplicateGroup?) -> Set<URL> {
-        let groups = group.map { [$0] } ?? (result?.groups ?? []).filter { $0.kind == .identical }
+        let groups = group.map { [$0] } ?? shownGroups.filter { $0.kind == .identical }
         var chosen = Set<URL>()
         for group in groups {
-            let remove = Selection.toRemove(in: group, rules: rules)
+            let remove = Selection.toRemove(in: group, rules: rules, locked: isLocked)
             selected.subtract(group.files.map(\.url))
             selected.formUnion(remove)
             chosen.formUnion(remove)
@@ -236,12 +274,18 @@ final class DuplicatesModel {
     /// Swaps selected and unselected files in a group, never ending with all of them selected.
     func invert(_ group: DuplicateGroup) {
         let urls = Set(group.files.map(\.url))
-        let inverted = Selection.inverted(selected.intersection(urls), in: group, rules: rules)
+        let inverted = Selection.inverted(selected.intersection(urls), in: group, rules: rules, locked: isLocked)
         selected.subtract(urls)
         selected.formUnion(inverted)
     }
 
     func clearSelection() { selected = [] }
+
+    /// Takes locked files out of the selection (after a folder was locked).
+    func unchooseLocked() { selected = selected.filter { !isLocked($0) } }
+
+    /// Takes these files out of the selection.
+    func unchoose(_ urls: [URL]) { selected.subtract(urls) }
 
     /// Removes the confirmed files, then takes them out of the result and the Renamer list.
     func remove(_ plan: RemovalPlan, permanently: Bool) async -> RemovalOutcome {
@@ -257,8 +301,12 @@ final class DuplicatesModel {
         // Only the result the removal was planned from (Cancel or a new scan replaces it).
         if let result, generation == started {
             let remaining = result.removing(gone)
-            groupKinds = await Task.detached { Self.kinds(in: remaining) }.value
-            phase = .finished(remaining)
+            let shown = await shown(of: remaining)
+            if generation == started {
+                shownGeneration += 1 // a refresh started from the old result must not overwrite this
+                apply(shown)
+                phase = .finished(remaining)
+            }
         }
         files.replace(Dictionary(gone.map { ($0.path, FileItem?.none) }) { first, _ in first })
         return outcome
@@ -285,74 +333,15 @@ final class DuplicatesModel {
     }
 }
 
-/// The confirmation summary for removing duplicates.
-struct RemovalPlan {
-    struct Blocked: Identifiable {
-        let item: FileItem
-        let reason: String
-        var id: URL { item.url }
-    }
-
-    /// The files that will be removed.
-    let items: [FileItem]
-    /// Selected files that can't be removed, with the reason.
-    let blocked: [Blocked]
-    /// Of `items`, those in no identical group: chosen by the user, not proven copies.
-    let chosenNotIdentical: [FileItem]
-    /// Groups with every file selected: nothing of them would be left.
-    let wholeGroups: [DuplicateGroup]
-    /// Total size of `items` ("up to": APFS clones share storage).
-    let size: Int64
-
-    var isEmpty: Bool { items.isEmpty }
-}
-
 extension DuplicatesModel {
-    /// The chosen files in the groups shown: only these are removed.
-    var shownSelection: Set<URL> {
-        guard !selected.isEmpty else { return [] }
-        return selected.intersection(visibleGroups.lazy.flatMap { $0.files.map(\.url) })
-    }
-
-    /// Chosen files only in groups a filter hides: they stay chosen, but aren't removed or counted.
-    var hiddenSelectionCount: Int { selected.count - shownSelection.count }
-
-    /// The shown chosen files' total size, each file once.
-    var selectedSize: Int64 { Selection.size(of: shownSelection, in: visibleGroups) }
-
-    /// What removing the chosen files shown would do, for the confirmation summary.
-    func removalPlan() -> RemovalPlan {
-        let groups = visibleGroups
-        let selected = shownSelection
-        var byURL: [URL: FileItem] = [:]
-        for group in groups { for file in group.files where selected.contains(file.url) { byURL[file.url] = file } }
-        let chosen = byURL.values.sorted { $0.url.path < $1.url.path }
-        let protected = settings.protectedPaths
-        var items: [FileItem] = [], blocked: [RemovalPlan.Blocked] = []
-        for item in chosen {
-            let rule = protected.protection(for: item.url).flatMap { $0.kind == .deny ? $0 : nil }
-                ?? protected.protectedDescendant(of: item.url)
-            if let rule {
-                blocked.append(RemovalPlan.Blocked(item: item, reason: FileOperationError.protected(rule).message))
-            } else {
-                items.append(item)
-            }
-        }
-        let identical = Set(groups.filter { $0.kind == .identical }.flatMap { $0.files.map(\.url) })
-        return RemovalPlan(items: items, blocked: blocked,
-                           chosenNotIdentical: items.filter { !identical.contains($0.url) },
-                           wholeGroups: groups.filter { group in group.files.allSatisfy { selected.contains($0.url) } },
-                           size: items.reduce(0) { $0 + $1.size })
-    }
-
     /// Follows a running search: its phase, the progress bar, and the result with the rules applied.
     /// False when a newer search or Cancel took over.
     fileprivate func handle(_ event: DuplicateScanEvent, generation current: Int) async -> Bool {
         guard generation == current else { return false }
         if case let .finished(result) = event {
-            let kinds = await Task.detached { Self.kinds(in: result) }.value
+            let shown = await shown(of: result)
             guard generation == current else { return false }
-            groupKinds = kinds
+            apply(shown)
         }
         switch event {
         case .stage(let stage):
@@ -373,7 +362,7 @@ extension DuplicatesModel {
         Set(group.files.map(FileKind.of))
     }
 
-    nonisolated static func kinds(in result: DuplicateResult) -> [UUID: Set<FileKind>] {
-        Dictionary(uniqueKeysWithValues: result.groups.map { ($0.id, kinds(of: $0)) })
+    nonisolated static func kinds(in groups: [DuplicateGroup]) -> [UUID: Set<FileKind>] {
+        Dictionary(groups.map { ($0.id, kinds(of: $0)) }) { first, _ in first }
     }
 }

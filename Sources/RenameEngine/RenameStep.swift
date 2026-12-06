@@ -73,18 +73,24 @@ public struct RenameStep: Codable, Sendable, Identifiable, Equatable {
         case changeExtension(to: String)
         /// Keeps the first `length` characters of the target.
         case truncate(length: Int)
+        /// Adds to (or subtracts from) a number already in the name.
+        case renumber(RenumberOptions)
     }
 
     public var id: UUID
     public var isEnabled: Bool
     public var target: StepTarget
     public var kind: Kind
+    /// Limits the step to some files; nil applies it to every file.
+    public var condition: StepCondition?
 
-    public init(id: UUID = UUID(), isEnabled: Bool = true, target: StepTarget = .name, kind: Kind) {
+    public init(id: UUID = UUID(), isEnabled: Bool = true, target: StepTarget = .name, kind: Kind,
+                condition: StepCondition? = nil) {
         self.id = id
         self.isEnabled = isEnabled
         self.target = target
         self.kind = kind
+        self.condition = condition
     }
 
     /// A short summary for the pipeline list.
@@ -114,6 +120,9 @@ public struct RenameStep: Codable, Sendable, Identifiable, Equatable {
             kind == .allButLettersDigitsSpaces ? "Keep only letters, digits and spaces" : "Remove \(kind.label)"
         case let .changeExtension(ext): ext.isEmpty ? "Remove the extension" : "Change extension to “\(ext)”"
         case let .truncate(length): "Shorten to \(length) characters"
+        case let .renumber(options):
+            "\(options.amount < 0 ? "Subtract \(options.amount.magnitude) from" : "Add \(options.amount) to") "
+                + (options.block == 0 ? "the last number" : "number \(options.block)")
         }
     }
 }
@@ -159,6 +168,15 @@ public enum StepLimits {
     public static let start = -1_000_000...1_000_000
     public static let increment = -1_000...1_000
     public static let padding = 1...10
+    /// Times each number is used (Number step).
+    public static let repeatEach = 1...1_000
+    /// Numbers before starting again; 0 never.
+    public static let restartAfter = 0...100_000
+    /// Which run of digits Renumber changes: 1–6 from the start, 0 the last.
+    public static let renumberBlock = 0...6
+    public static let renumberAmount = -1_000_000...1_000_000
+    /// Characters in a condition's text, pattern or extension list.
+    public static let conditionText = 1_000
     /// Folder names the Insert Folder step can use.
     public static let folderLevels = 1...5
     public static let randomLength = 1...32

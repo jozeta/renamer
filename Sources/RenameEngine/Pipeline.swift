@@ -15,6 +15,8 @@ public struct Pipeline: Codable, Sendable, Equatable {
     public var steps: [RenameStep]
     public var sort: SortKey
     public var ascending: Bool
+    /// What happens when new names collide.
+    public var collisions: CollisionPolicy = .report
 
     /// Steps are looked up by id, so a repeated id (from edited or damaged settings) gets a new one; the
     /// first keeps its own.
@@ -27,17 +29,30 @@ public struct Pipeline: Codable, Sendable, Equatable {
         return unique
     }
 
-    public init(steps: [RenameStep] = [], sort: SortKey = .naturalName, ascending: Bool = true) {
+    public init(steps: [RenameStep] = [], sort: SortKey = .naturalName, ascending: Bool = true,
+                collisions: CollisionPolicy = .report) {
         self.steps = steps
         self.sort = sort
         self.ascending = ascending
+        self.collisions = collisions
+    }
+
+    /// Keys missing from pipelines saved by an earlier version keep their defaults.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        steps = try container.decode([RenameStep].self, forKey: .steps)
+        sort = try container.decode(.sort, or: SortKey.naturalName)
+        ascending = try container.decode(.ascending, or: true)
+        collisions = try container.decode(.collisions, or: CollisionPolicy.report)
     }
 
     /// The same steps in the same order and the same numbering order, whatever the steps' ids.
     public func hasSameSteps(as other: Pipeline) -> Bool {
-        sort == other.sort && ascending == other.ascending && steps.count == other.steps.count
+        sort == other.sort && ascending == other.ascending && collisions == other.collisions
+            && steps.count == other.steps.count
             && zip(steps, other.steps).allSatisfy { lhs, rhs in
                 lhs.kind == rhs.kind && lhs.target == rhs.target && lhs.isEnabled == rhs.isEnabled
+                    && lhs.condition == rhs.condition
             }
     }
 }
@@ -55,12 +70,16 @@ public struct RenameProposal: Sendable, Identifiable, Equatable {
     public let newName: String
     public var status: RenameStatus
     public var warnings: [String]
+    /// Text added to the pipeline's name so it doesn't collide (" (2)"), when the policy adds one.
+    public var distinguisher: String?
 
-    public init(item: FileItem, newName: String, status: RenameStatus, warnings: [String] = []) {
+    public init(item: FileItem, newName: String, status: RenameStatus, warnings: [String] = [],
+                distinguisher: String? = nil) {
         self.item = item
         self.newName = newName
         self.status = status
         self.warnings = warnings
+        self.distinguisher = distinguisher
     }
 
     public var isChange: Bool { status == .ok }
@@ -87,9 +106,16 @@ public enum PipelineEngine {
         if let problem = firstProblem(in: steps, all: pipeline.steps) {
             return items.map { RenameProposal(item: $0, newName: $0.name, status: .error(problem)) }
         }
-        let (globalIndex, folderIndex) = positions(of: items, pipeline: pipeline, context: context)
-        let run = Run(steps: steps, numbers: Dictionary(uniqueKeysWithValues: pipeline.steps.enumerated().map { ($1.id, $0 + 1) }),
-                      templates: parsedTemplates(steps), regexes: preparedRegexes(steps), context: context)
+        let order = sortOrder(of: items, pipeline: pipeline, context: context)
+        let numbers = Dictionary(uniqueKeysWithValues: pipeline.steps.enumerated().map { ($1.id, $0 + 1) })
+        let conditional: [UUID: Counters]
+        do throws(StepStop) {
+            conditional = try counters(for: steps, items: items, order: order, numbers: numbers)
+        } catch {
+            return stopped(items, Task.isCancelled ? "Cancelled" : error.message)
+        }
+        let run = Run(steps: steps, numbers: numbers, templates: parsedTemplates(steps), regexes: preparedRegexes(steps),
+                      context: context, all: Counters(items: items, order: order, matches: nil), conditional: conditional)
 
         var proposals: [RenameProposal] = []
         proposals.reserveCapacity(items.count)
@@ -97,7 +123,7 @@ public enum PipelineEngine {
             // A newer preview replaces this one (its result is thrown away).
             if Task.isCancelled { return stopped(items, "Cancelled") }
             do throws(StepStop) {
-                proposals.append(try run.propose(items[index], counter: globalIndex[index] + 1, folderIndex: folderIndex[index]))
+                proposals.append(try run.propose(items[index], at: index))
             } catch {
                 // A regex that ran too long on one name stops the whole preview, like a step that can't run.
                 return stopped(items, Task.isCancelled ? "Cancelled" : error.message)
@@ -111,7 +137,7 @@ public enum PipelineEngine {
     }
 
     /// Why a step stopped the whole preview, in words for the user.
-    private struct StepStop: Error { let message: String }
+    struct StepStop: Error { let message: String }
 
     /// What every file's run through the steps shares.
     private struct Run {
@@ -121,11 +147,18 @@ public enum PipelineEngine {
         let templates: [UUID: Template]
         let regexes: [UUID: RegexStep.Prepared]
         let context: RenameContext
+        /// Every item's position in the sort order, overall and in its folder.
+        let all: Counters
+        /// For steps with a condition: which items match, and their positions among the matching ones.
+        let conditional: [UUID: Counters]
 
-        func propose(_ item: FileItem, counter: Int, folderIndex: Int) throws(StepStop) -> RenameProposal {
+        func propose(_ item: FileItem, at index: Int) throws(StepStop) -> RenameProposal {
             var warnings: [String] = []
             var parts = item.isDirectory ? NameParts(stem: item.name, ext: "") : item.nameParts(context.extensionPolicy)
             for step in steps {
+                let counters = conditional[step.id] ?? all
+                if let matches = counters.matches, !matches[index] { continue }
+                let (counter, folderIndex) = (counters.global[index] + 1, counters.folder[index])
                 if case let .changeExtension(ext) = step.kind {
                     // The extension whatever the target; folders keep their names.
                     if !item.isDirectory { parts = NameParts(stem: parts.stem, ext: ChangeExtension.cleaned(ext)) }
@@ -208,8 +241,14 @@ public enum PipelineEngine {
                 return text
             }
             return InsertValue.insert(inserted, separator: separator, at: position, in: text)
+        case let .renumber(options):
+            let result = Renumber.apply(options, to: text)
+            if let warning = result.warning { warnings.append(warning) }
+            return result.text
         case let .number(options):
-            let number = options.text(at: numberIndex(options))
+            let rendered = options.render(at: numberIndex(options))
+            if let warning = rendered.warning { warnings.append(warning) }
+            let number = rendered.text
             return options.position == .prefix ? number + options.separator + text : text + options.separator + number
         default:
             return TextOperations.apply(step.kind, to: text)
@@ -242,9 +281,14 @@ public enum PipelineEngine {
                 }
             case let .insertValue(.date(_, format), _, _):
                 if let problem = Template.dateFormatProblem(format) { return "Step \(position): \(problem)" }
+            case let .renumber(options):
+                if !StepLimits.renumberAmount.contains(options.amount) || !StepLimits.renumberBlock.contains(options.block) {
+                    return "Step \(position): the amount is out of range (±\(StepLimits.renumberAmount.upperBound.formatted()))."
+                }
             default:
-                continue
+                break
             }
+            if let problem = step.condition?.problem { return "Step \(position): \(problem)" }
         }
         return nil
     }
@@ -260,65 +304,5 @@ public enum PipelineEngine {
             }
         }
         return templates
-    }
-
-    // MARK: Ordering
-
-    /// For each item (by input index): its 0-based position in the sort order, overall and within its folder.
-    private static func positions(of items: [FileItem], pipeline: Pipeline,
-                                  context: RenameContext) -> (global: [Int], folder: [Int]) {
-        let exifDates: [Date?] = pipeline.sort == .exifDate
-            ? items.map { $0.isCloudPlaceholder ? nil : context.imageMetadata($0.url)?.captureDate } : []
-        let order = items.indices.sorted { lhs, rhs in
-            let result = compare(items[lhs], items[rhs], key: pipeline.sort, ascending: pipeline.ascending,
-                                 exif: exifDates.isEmpty ? nil : (exifDates[lhs], exifDates[rhs]))
-            if result == .orderedSame { return pipeline.ascending || pipeline.sort != .added ? lhs < rhs : lhs > rhs }
-            return result == .orderedAscending
-        }
-        var global = Array(repeating: 0, count: items.count)
-        var folder = Array(repeating: 0, count: items.count)
-        var perFolder: [URL: Int] = [:]
-        for (position, index) in order.enumerated() {
-            global[index] = position
-            let parent = items[index].url.deletingLastPathComponent()
-            folder[index] = perFolder[parent, default: 0]
-            perFolder[parent, default: 0] += 1
-        }
-        return (global, folder)
-    }
-
-    /// The order of two items in the final sort, direction included. For `.added` it is
-    /// `.orderedSame`, so the caller's tie-break by input position decides (reversed when descending).
-    private static func compare(_ lhs: FileItem, _ rhs: FileItem, key: SortKey, ascending: Bool,
-                                exif: (Date?, Date?)?) -> ComparisonResult {
-        func directed(_ result: ComparisonResult) -> ComparisonResult {
-            guard !ascending else { return result }
-            switch result {
-            case .orderedAscending: return .orderedDescending
-            case .orderedDescending: return .orderedAscending
-            case .orderedSame: return .orderedSame
-            }
-        }
-        switch key {
-        case .naturalName: return directed(lhs.name.localizedStandardCompare(rhs.name))
-        case .name: return directed(lhs.name.compare(rhs.name))
-        case .created: return compareDates(lhs.created, rhs.created, directed)
-        case .modified: return compareDates(lhs.modified, rhs.modified, directed)
-        case .size:
-            return directed(lhs.size == rhs.size ? .orderedSame : (lhs.size < rhs.size ? .orderedAscending : .orderedDescending))
-        case .exifDate: return compareDates(exif?.0, exif?.1, directed)
-        case .added: return .orderedSame
-        }
-    }
-
-    /// Missing dates sort last whatever the direction.
-    private static func compareDates(_ lhs: Date?, _ rhs: Date?,
-                                     _ directed: (ComparisonResult) -> ComparisonResult) -> ComparisonResult {
-        switch (lhs, rhs) {
-        case let (lhs?, rhs?): directed(lhs.compare(rhs))
-        case (nil, nil): .orderedSame
-        case (nil, _): .orderedDescending
-        case (_, nil): .orderedAscending
-        }
     }
 }

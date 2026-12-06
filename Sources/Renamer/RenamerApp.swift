@@ -39,6 +39,8 @@ struct RenamerApp: App {
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                 }
                 Divider()
+                Button("Quick Look") { QuickLook.shared.toggleOffered() }
+                    .keyboardShortcut("y")
                 Button("Show or Hide Inspector") {
                     NotificationCenter.default.post(name: .toggleInspectorCommand, object: nil)
                 }
@@ -57,7 +59,7 @@ struct RenamerApp: App {
         }
 
         Settings {
-            SettingsView(settings: settings)
+            SettingsView(settings: settings, duplicates: workspace.duplicates)
         }
 
         Window("About renamer", id: "about") {

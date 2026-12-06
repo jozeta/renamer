@@ -135,11 +135,17 @@ struct FileListView: View {
             .width(min: 90, ideal: 150)
         }
         .onDeleteCommand(perform: removeSelected)
+        .quickLook({ selectedItems }, selection: selection)
         .contextMenu(forSelectionType: URL.self) { ids in
+            Button("Quick Look") { QuickLook.shared.toggle { rows.items.filter { ids.contains($0.url) } } }
+                .disabled(ids.isEmpty)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(Array(ids)) }
             Button("Remove from List") { model.remove(ids); selection.subtract(ids) }
         }
     }
+
+    /// The selected rows in list order.
+    private var selectedItems: [FileItem] { selection.isEmpty ? [] : rows.items.filter { selection.contains($0.url) } }
 
     private func chooseFiles() {
         let panel = NSOpenPanel()
@@ -276,9 +282,18 @@ private struct NewNameCell: View {
         if let proposal {
             switch proposal.status {
             case .ok:
-                Text(NameHighlight.new(NameDiff.between(item.name, proposal.newName)))
-                    .lineLimit(1).truncationMode(.middle)
-                    .help(proposal.newName)
+                HStack(spacing: 4) {
+                    Text(NameHighlight.new(NameDiff.between(item.name, proposal.newName)))
+                        .lineLimit(1).truncationMode(.middle)
+                    if let added = proposal.distinguisher {
+                        Image(systemName: "number.circle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Added “\(added)” so the name doesn't collide")
+                    }
+                }
+                .help(proposal.distinguisher.map {
+                    "\(proposal.newName)\nAnother file gets the same name, or it is already taken, so “\($0)” was added."
+                } ?? proposal.newName)
             case .unchanged:
                 Text(proposal.newName).lineLimit(1).truncationMode(.middle).foregroundStyle(.tertiary)
                     .accessibilityLabel("\(proposal.newName), unchanged")

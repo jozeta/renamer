@@ -64,6 +64,7 @@ enum StepCatalog {
                 options.padding = padding
                 return .number(options)
             },
+            Entry(id: "renumber", title: "Renumber") { _ in .renumber(RenumberOptions(block: 0, amount: 1)) },
         ]),
         Group(title: "Template", entries: [
             Entry(id: "template", title: "Template") { _ in .template("{name}") },
@@ -73,6 +74,7 @@ enum StepCatalog {
 
 /// Why a step can't run, shown under its fields while typing; nil when it is fine.
 func stepProblem(_ step: RenameStep) -> String? {
+    if let problem = step.condition?.problem { return problem.capitalisedFirst }
     if step.isIncomplete { return nil }
     switch step.kind {
     case let .regex(options), let .regexExtract(options):
@@ -115,6 +117,7 @@ struct StepEditor: View {
                 Button("New Random Values", systemImage: "dice", action: newRandomValues)
                     .help("Random values stay the same while you edit, so the preview shows the names you'll get.")
             }
+            ConditionEditor(condition: $step.condition)
             if let problem = stepProblem(step) {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
@@ -193,6 +196,8 @@ struct StepEditor: View {
             }
         case let .changeExtension(ext):
             TextField("New extension", text: bind(ext) { .changeExtension(to: $0) }, prompt: Text("empty: remove the extension"))
+        case let .renumber(options):
+            RenumberEditor(options: bind(options) { .renumber($0) })
         case let .truncate(length):
             Stepper("Keep the first \(length) characters", value: bind(length) { .truncate(length: $0) }, in: StepLimits.truncate)
         }
@@ -354,22 +359,6 @@ private struct RegexEditor: View {
         Toggle("Ignore case", isOn: $options.caseInsensitive)
         Toggle("^ and $ match at line breaks", isOn: $options.multiline)
         Toggle(". matches line breaks", isOn: $options.dotMatchesNewlines)
-    }
-}
-
-private struct NumberEditor: View {
-    @Binding var options: NumberOptions
-
-    var body: some View {
-        Stepper("Start at \(options.start)", value: $options.start, in: StepLimits.start)
-        Stepper("Step \(options.increment)", value: $options.increment, in: StepLimits.increment)
-        Stepper("Digits: \(options.padding) (\(options.text(at: 0)))", value: $options.padding, in: StepLimits.padding)
-        Picker("Position", selection: $options.position) {
-            Text("After the name").tag(NumberPosition.suffix)
-            Text("Before the name").tag(NumberPosition.prefix)
-        }
-        TextField("Separator", text: $options.separator, prompt: Text("none"))
-        Toggle("Start again in each folder", isOn: $options.resetPerFolder)
     }
 }
 

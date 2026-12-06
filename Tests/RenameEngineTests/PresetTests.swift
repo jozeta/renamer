@@ -106,5 +106,13 @@ final class PresetTests: XCTestCase {
         guard case .badStep(1, _) = refusal(PresetCodec.encode(preset([RenameStep(kind: .removeFirst(-3))]))) else {
             return XCTFail("a negative count accepted")
         }
+        for change in [{ (options: inout NumberOptions) in options.repeatEach = 0 },
+                       { (options: inout NumberOptions) in options.restartAfter = -1 }] {
+            var options = NumberOptions()
+            change(&options)
+            guard case .badStep(1, _) = refusal(PresetCodec.encode(preset([RenameStep(kind: .number(options))]))) else {
+                return XCTFail("repeat or restart out of range accepted")
+            }
+        }
     }
 }

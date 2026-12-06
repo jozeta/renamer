@@ -185,4 +185,17 @@ final class RemovalModelTests: XCTestCase {
         _ = await removal.value
         XCTAssertTrue(model.canStart)
     }
+
+    func testFilesOnDrivesWithoutATrashAreListed() async throws {
+        try write("a.txt", "same")
+        try write("b.txt", "same")
+        await scan()
+        let plan = model.removalPlan()
+        XCTAssertEqual(plan.items.count, 1)
+        let onStartupDisk = await model.filesWithoutTrash(plan.items)
+        XCTAssertTrue(onStartupDisk.isEmpty)
+        model.trashCheck = { _ in false }
+        let withoutTrash = await model.filesWithoutTrash(plan.items)
+        XCTAssertEqual(withoutTrash.map(\.url), plan.items.map(\.url))
+    }
 }

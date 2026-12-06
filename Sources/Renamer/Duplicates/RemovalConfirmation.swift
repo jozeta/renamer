@@ -15,8 +15,11 @@ struct RemovalRequest: Identifiable {
 /// second, explicit confirmation; so does removing every file of a group.
 struct RemovalConfirmation: View {
     let request: RemovalRequest
+    /// The files of the plan on drives without a Trash.
+    let withoutTrash: ([FileItem]) async -> [FileItem]
     let confirm: () -> Void
     let cancel: () -> Void
+    @State private var noTrash: [FileItem] = []
     @State private var understood = false
     @State private var wholeGroupsAccepted = false
 
@@ -31,6 +34,24 @@ struct RemovalConfirmation: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title2.bold())
             Text(explanation).foregroundStyle(.secondary)
+            if !noTrash.isEmpty {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("This drive has no Trash. These files can only be deleted permanently and can't be "
+                             + "restored from History.")
+                        Text(noTrash.prefix(3).map(\.name).joined(separator: ", ")
+                             + (noTrash.count > 3 ? " and \(noTrash.count - 3) more" : ""))
+                            .foregroundStyle(.secondary)
+                        if !request.permanently {
+                            Text("Move to Trash will skip them and list them as not removed.").foregroundStyle(.secondary)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                .padding(10)
+                .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            }
             List {
                 if !copies.isEmpty {
                     Section(request.permanently ? "Deleted (\(copies.count))" : "To the Trash (\(copies.count))") {
@@ -78,6 +99,7 @@ struct RemovalConfirmation: View {
             }
         }
         .padding(20)
+        .task { noTrash = await withoutTrash(plan.items) }
         .frame(minWidth: 640, idealWidth: 720, minHeight: 460, idealHeight: 560)
     }
 

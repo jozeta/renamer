@@ -99,6 +99,14 @@ FileCore.
   `Menu` shown as an icon is read by VoiceOver as its symbol's name ("Share"); show its title.
   Imported presets are decoded only after a size check and checked like the step editor's ranges.
   Profile with `sample <pid>` while the perf test or the app runs.
+- Gotchas learned in review-and-control: the duplicate results go through `shownGroups`, worked
+  out off the main thread with the "between folders" filter, the not-duplicates list and each
+  file's protection reason (resolving paths for 100,000 files would block the main thread);
+  `settleShown()` waits for it in tests. `selected` has a private setter: other files change it
+  through `toggle`, `unchoose` and `unchooseLocked`. Quick Look needs a responder in the window's
+  chain (`QuickLook.attach(to:)` puts it after the window); import `QuickLookUI`, not `Quartz`. App
+  tests that build a `FileItem` need `@testable import FileCore`. Collisions are fixed in the
+  `Validator`, not the pipeline, so Rename Selected works them out again for its subset.
 - Never create models in a view's `init` (or `@State` initial values): `MainWindow.init` runs inside
   the App's `body`, which tracks everything read there, so new models whose previews finished
   re-ran the App body ~66 times a second (100% CPU idle, window and divider that wouldn't stay

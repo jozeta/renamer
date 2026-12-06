@@ -69,6 +69,20 @@ struct PipelineEditor: View {
     }
 
     private var ordering: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sortOrder
+            Picker("If names collide", selection: $model.pipeline.collisions) {
+                ForEach(CollisionPolicy.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .fixedSize()
+            .help("When two files would get the same name, or a name is already taken: show it as a problem, "
+                  + "or add a number or letter before the extension. The preview shows every added part.")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var sortOrder: some View {
         HStack {
             Picker("Number in order of", selection: $model.pipeline.sort) {
                 Text("Name (2 before 10)").tag(SortKey.naturalName)
@@ -88,8 +102,6 @@ struct PipelineEditor: View {
             .fixedSize()
             .help("Ascending or descending")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
         .help("The order used by numbering and {counter}")
     }
 
@@ -147,6 +159,12 @@ private struct StepRow: View {
                     .background(.quaternary, in: Capsule())
             }
             Spacer(minLength: 4)
+            if let condition = step.condition {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+                    .foregroundStyle(.secondary)
+                    .help("Only for \(condition.summary)")
+                    .accessibilityLabel("Has a condition: only for \(condition.summary)")
+            }
             if let problem = stepProblem(step) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)

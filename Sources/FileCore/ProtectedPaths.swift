@@ -25,6 +25,8 @@ public struct ProtectedPaths: Sendable {
     /// Package types whose contents are never changed, whatever the rules say.
     public static let sealedPackageExtensions: Set<String> = [
         "photoslibrary", "photolibrary", "aplibrary", "musiclibrary", "tvlibrary", "app",
+        // Lightroom Classic previews and libraries, Capture One catalogues and sessions.
+        "lrdata", "lrlibrary", "cocatalog", "cosessiondb",
     ]
 
     public init(rules: [PathRule], home: URL = FileManager.default.homeDirectoryForCurrentUser) {

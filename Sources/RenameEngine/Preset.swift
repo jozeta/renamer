@@ -128,6 +128,7 @@ public enum PresetCodec {
 
     /// Why a step can't be used, with the step editor's limits (`StepLimits`); nil when it can.
     static func problem(with step: RenameStep) -> String? {
+        if let problem = step.condition?.problem { return problem }
         switch step.kind {
         case let .removeRange(from, length):
             guard StepLimits.position.contains(from), StepLimits.length.contains(length) else {
@@ -141,7 +142,8 @@ public enum PresetCodec {
             if case let .index(index) = position, !StepLimits.position.contains(index) { return "the position is out of range." }
         case let .number(options):
             guard StepLimits.start.contains(options.start), StepLimits.increment.contains(options.increment),
-                  StepLimits.padding.contains(options.padding) else { return "the numbering is out of range." }
+                  StepLimits.padding.contains(options.padding), StepLimits.repeatEach.contains(options.repeatEach),
+                  StepLimits.restartAfter.contains(options.restartAfter) else { return "the numbering is out of range." }
         case let .regex(options), let .regexExtract(options):
             if !options.pattern.isEmpty, let error = RegexStep.validate(options) { return error.message }
         case let .insertValue(value, position, _):
@@ -149,6 +151,10 @@ public enum PresetCodec {
             return problem(with: value)
         case let .padNumbers(width):
             guard StepLimits.padding.contains(width) else { return "the number of digits is out of range." }
+        case let .renumber(options):
+            guard StepLimits.renumberBlock.contains(options.block), StepLimits.renumberAmount.contains(options.amount) else {
+                return "the number to change is out of range."
+            }
         case let .truncate(length):
             guard StepLimits.truncate.contains(length) else { return "the length is out of range." }
         default: break

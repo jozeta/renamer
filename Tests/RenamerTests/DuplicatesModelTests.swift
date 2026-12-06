@@ -20,6 +20,7 @@ final class DuplicatesModelTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defaults = try XCTUnwrap(UserDefaults(suiteName: "renamer-tests-\(UUID().uuidString)"))
         settings = AppSettings(defaults: defaults)
+        settings.protectedRules = [] // the temporary folder is under /private, protected by default
         files = FileListModel()
         history = HistoryModel(store: HistoryStore(directory: folder.appendingPathComponent(".history")), files: files)
         model = DuplicatesModel(files: files, settings: settings, history: history, cacheURL: nil)

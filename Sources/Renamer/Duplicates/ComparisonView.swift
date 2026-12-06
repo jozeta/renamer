@@ -8,6 +8,10 @@ import DuplicateEngine
 struct ComparisonView: View {
     let group: DuplicateGroup
     @Bindable var model: DuplicatesModel
+    /// Rows selected in the table (for Quick Look), not the files chosen for removal.
+    @State private var selectedRows = Set<URL>()
+    /// The files open in the compare sheet.
+    @State private var comparing: [FileItem]?
 
     private var keeper: URL { model.keeper(of: group) }
     private var selectedHere: Int { group.files.filter { model.isSelected($0.url) }.count }
@@ -24,13 +28,20 @@ struct ComparisonView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             groupActions
-            Table(group.files) {
+            Table(group.files, selection: $selectedRows) {
                 TableColumn("Remove") { item in
-                    Toggle("Remove \(item.name)", isOn: Binding(get: { model.isSelected(item.url) },
-                                                                set: { _ in model.toggle(item.url) }))
-                        .labelsHidden()
-                        .disabled(model.isRemoving)
-                        .help(model.isSelected(item.url) ? "Will be removed" : "Will be kept")
+                    if let reason = model.lockReason(item.url) {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.secondary)
+                            .help(reason)
+                            .accessibilityLabel("Locked: \(reason)")
+                    } else {
+                        Toggle("Remove \(item.name)", isOn: Binding(get: { model.isSelected(item.url) },
+                                                                    set: { _ in model.toggle(item.url) }))
+                            .labelsHidden()
+                            .disabled(model.isRemoving)
+                            .help(model.isSelected(item.url) ? "Will be removed" : "Will be kept")
+                    }
                 }
                 .width(54)
                 TableColumn("Name") { item in
@@ -47,7 +58,7 @@ struct ComparisonView: View {
                 }
                 .width(min: 140, ideal: 200)
                 TableColumn("Folder") { item in
-                    Text(item.url.deletingLastPathComponent().path)
+                    Text(model.folderLabel(item.url))
                         .lineLimit(1).truncationMode(.head).foregroundStyle(.secondary)
                 }
                 .width(min: 80, ideal: 130)
@@ -64,9 +75,16 @@ struct ComparisonView: View {
                 }
                 .width(min: 60, ideal: 140)
             }
+            .quickLook({ group.files.filter { selectedRows.contains($0.url) } }, selection: selectedRows)
             .contextMenu(forSelectionType: FileItem.ID.self) { urls in
+                Button("Quick Look") { QuickLook.shared.toggle { group.files.filter { urls.contains($0.url) } } }
+                    .disabled(urls.isEmpty)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(Array(urls)) }
                     .disabled(urls.isEmpty)
+                if urls.count == 1, let url = urls.first {
+                    Button("Not a Duplicate of the Others") { model.dismiss(url, in: group) }
+                        .disabled(model.isRemoving)
+                }
             } primaryAction: { urls in
                 NSWorkspace.shared.activateFileViewerSelecting(Array(urls))
             }
@@ -74,6 +92,11 @@ struct ComparisonView: View {
             if !group.pairs.isEmpty { pairs }
         }
         .padding(12)
+        .sheet(isPresented: Binding(get: { comparing != nil }, set: { if !$0 { comparing = nil } })) {
+            if let comparing {
+                CompareSheet(group: group, files: comparing, model: model) { self.comparing = nil }
+            }
+        }
     }
 
     private var header: some View {
@@ -101,6 +124,10 @@ struct ComparisonView: View {
                       : "These files aren't identical. Choose every file but the one the rules keep, in this group only.")
             Button("Invert") { model.invert(group) }
                 .help("Swap chosen and kept files. At least one file stays.")
+            Button("Compare…") { comparing = CompareDetails.files(for: group, selected: selectedRows, keeper: keeper) }
+                .help("Show the files side by side, with one zoom for all. Select 2–4 rows to choose which.")
+            Button("Not Duplicates") { model.dismiss(group) }
+                .help("Hide this group, now and in later searches. Settings → Duplicates lists what you hid.")
         }
         .disabled(model.isRemoving)
     }

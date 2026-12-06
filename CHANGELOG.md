@@ -4,6 +4,26 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+- Quick Look: Space, ⌘Y or Control-click → Quick Look previews the selected files in the file list
+  and in duplicate groups, and follows the selection. Cloud files that aren't downloaded are never
+  previewed.
+- Duplicates: Compare… shows two to four files of a group side by side with one zoom and pan for all,
+  and their details with the differences highlighted.
+- Duplicates: lock a search folder so nothing in it is removed; files in protected folders and in
+  Lightroom and Capture One libraries are locked too, and the kept file comes from a locked folder
+  first.
+- Duplicates: Between folders only shows just the matches between different search folders, without
+  a new search.
+- Duplicates: Not Duplicates hides a group (or one file of it) now and in later searches; Settings →
+  Duplicates lists them to show again.
+- Duplicates: the removal summary warns when a drive has no Trash.
+- Rename steps: Only for some files (kind, extensions, name contains or matches, size, folder; all
+  or any, each negatable). Numbers in a conditional step count only its files.
+- Renamer: If names collide can add (2), _2 or (b) to the second and later files with the same name
+  (off by default); the added text is marked in the preview.
+- Number step: styles a b c, A B C, i ii iii, I II III and hex; the same number for every N files;
+  start again after N numbers. New Renumber step changes a number already in the name.
+
 - New rename steps: Insert Date (created, modified, EXIF taken or now, in a chosen or custom
   format), Insert Folder Name, Insert Random Number, Insert GUID, Insert File Info (size, image
   size, camera model, kind), Pad Numbers, Remove by Kind (digits, punctuation, symbols, emoji,
