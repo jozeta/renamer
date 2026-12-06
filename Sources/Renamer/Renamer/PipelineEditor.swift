@@ -147,6 +147,12 @@ private struct StepRow: View {
                     .background(.quaternary, in: Capsule())
             }
             Spacer(minLength: 4)
+            if let condition = step.condition {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+                    .foregroundStyle(.secondary)
+                    .help("Only for \(condition.summary)")
+                    .accessibilityLabel("Has a condition: only for \(condition.summary)")
+            }
             if let problem = stepProblem(step) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)

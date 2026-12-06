@@ -74,6 +74,7 @@ enum StepCatalog {
 
 /// Why a step can't run, shown under its fields while typing; nil when it is fine.
 func stepProblem(_ step: RenameStep) -> String? {
+    if let problem = step.condition?.problem { return problem.capitalisedFirst }
     if step.isIncomplete { return nil }
     switch step.kind {
     case let .regex(options), let .regexExtract(options):
@@ -116,6 +117,7 @@ struct StepEditor: View {
                 Button("New Random Values", systemImage: "dice", action: newRandomValues)
                     .help("Random values stay the same while you edit, so the preview shows the names you'll get.")
             }
+            ConditionEditor(condition: $step.condition)
             if let problem = stepProblem(step) {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)

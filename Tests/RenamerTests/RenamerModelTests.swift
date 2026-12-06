@@ -70,6 +70,16 @@ final class RenamerModelTests: XCTestCase {
         XCTAssertTrue(renamer.canRename)
     }
 
+    func testAConditionLimitsTheStepInThePreview() async {
+        await make(["a.txt", "b.md"])
+        renamer.pipeline = Pipeline(steps: [step(.changeCase(.upper))])
+        await renamer.settle()
+        renamer.pipeline.steps[0].condition = StepCondition(criteria: [Criterion(test: .extensions(["md"]))])
+        await renamer.settle()
+        XCTAssertEqual(renamer.proposals.map(\.newName).sorted(), ["B.md", "a.txt"])
+        XCTAssertEqual(renamer.counts.changed, 1)
+    }
+
     func testRenameRenamesOnDiskAndUpdatesTheList() async {
         await make(["a.txt", "b.txt"])
         renamer.pipeline = Pipeline(steps: [step(.changeCase(.upper))])
