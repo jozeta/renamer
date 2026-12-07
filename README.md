@@ -131,7 +131,7 @@ versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
-macOS 14 or later, Apple Silicon or Intel. Building needs Xcode 16 or later (Swift 6).
+macOS 14 or later, Apple Silicon or Intel. Building needs Xcode 26 or later (Swift 6.3).
 
 ## Installation
 

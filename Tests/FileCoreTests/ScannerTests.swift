@@ -229,7 +229,8 @@ final class ScannerTests: XCTestCase {
         }
         let batches = await task.value
         XCTAssertEqual(batches, 1)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        // A guard against hanging until the whole folder is read; shared CI runners need ~4 s here.
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
     }
 
     func testOptionsRoundTripThroughJSON() throws {
