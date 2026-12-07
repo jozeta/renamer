@@ -7,7 +7,7 @@ import FileCore
 /// Space on a list, View → Quick Look (⌘Y) or a context menu opens the panel, and an open panel
 /// follows the selection, as in Finder.
 @MainActor
-final class QuickLook: NSResponder, @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
+final class QuickLook: NSResponder, @preconcurrency QLPreviewPanelDataSource {
     static let shared = QuickLook()
 
     /// The files the panel shows, read from `source` only while it is open.
@@ -62,15 +62,16 @@ final class QuickLook: NSResponder, @preconcurrency QLPreviewPanelDataSource, @p
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
 
+    // The panel calls these on the main thread.
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        panel.dataSource = self
-        panel.delegate = self
-        panel.reloadData()
+        MainActor.assumeIsolated {
+            panel.dataSource = self
+            panel.reloadData()
+        }
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        panel.dataSource = nil
-        panel.delegate = nil
+        MainActor.assumeIsolated { panel.dataSource = nil }
     }
 
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { urls.count }

@@ -137,9 +137,20 @@ scripts/build-app.sh --native   # faster: this Mac's architecture only
 open dist/renamer.app
 ```
 
-Copy `dist/renamer.app` to `/Applications` to keep it. The app is not sandboxed and is signed ad
-hoc (not notarized), so on another Mac, macOS asks for confirmation the first time it is opened
-(Control-click → Open).
+Copy `dist/renamer.app` to `/Applications` to keep it. The app is not sandboxed. `build-app.sh`
+signs it ad hoc (not notarized), so on another Mac, macOS asks for confirmation the first time it
+is opened (Control-click → Open).
+
+To make a copy for other Macs, signed with a Developer ID and notarized by Apple:
+
+```sh
+scripts/release.sh   # dist/renamer.app, stapled, and dist/renamer-<version>.zip
+```
+
+It needs the "Developer ID Application" certificate in the keychain and notary credentials saved
+once with `xcrun notarytool store-credentials <profile> --apple-id <Apple ID> --team-id <team>`.
+`RENAMER_NOTARY_PROFILE` picks the profile (default `LadaNotary`), `RENAMER_SIGN_IDENTITY` the
+certificate. Notarization takes a few minutes; the script stops with Apple's log if it is refused.
 
 For development, `swift run` opens the app straight from the build.
 

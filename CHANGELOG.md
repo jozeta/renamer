@@ -4,6 +4,9 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+- `scripts/release.sh` builds a copy for other Macs: signed with Developer ID, notarized by Apple
+  and stapled, packed as `dist/renamer-<version>.zip`.
+
 ## 0.2.0 (2026-12-07)
 
 - Quick Look: Space, ⌘Y or Control-click → Quick Look previews the selected files in the file list
