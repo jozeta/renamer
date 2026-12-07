@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import QuickLookThumbnailing
+@preconcurrency import QuickLookThumbnailing
 import UniformTypeIdentifiers
 import FileCore
 
