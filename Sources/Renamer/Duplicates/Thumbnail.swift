@@ -26,6 +26,7 @@ struct Thumbnail: View {
         .frame(width: size, height: size)
         .accessibilityHidden(true)
         .task(id: item.url) {
+            image = nil  // a reused row must not keep the previous file's picture
             guard wantsPreview else { return }
             let request = QLThumbnailGenerator.Request(
                 fileAt: item.url, size: CGSize(width: size, height: size),

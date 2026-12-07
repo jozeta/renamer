@@ -6,6 +6,7 @@ All notable changes to renamer are listed here, newest first.
 
 ## 0.2.1 (2026-12-07)
 
+- Duplicates: a file row no longer keeps showing the previous file's thumbnail.
 - Builds with older Xcode SDKs again (the duplicate thumbnails and Compare sheet failed to compile
   there).
 - `scripts/release.sh` builds a copy for other Macs: signed with Developer ID, notarized by Apple
