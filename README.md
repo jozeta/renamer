@@ -3,8 +3,8 @@
 A native macOS power renamer and duplicate finder for people who manage large file collections:
 photos, video, documents, archives and source code.
 
-**Version:** 0.1.0 · **Status:** early development. Adding files, the Renamer, History, finding
-duplicates and removing them work; visually similar images and presets come next (see the roadmap).
+**Version:** 0.2.0 · **Status:** early development. The Renamer with presets, History, finding
+duplicates (identical, likely related and visually similar) and removing them all work.
 Started 2026-12-03.
 
 ## What it does
@@ -30,7 +30,7 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 
 ## What's new
 
-### 0.1.0 (in development)
+### 0.2.0 (2026-12-07)
 
 - The Renamer: 26 kinds of rename steps (insert a date, folder name, random number, GUID or file
   details; pad numbers; change the extension; 13 case styles including camelCase and snake_case),
@@ -68,11 +68,11 @@ versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 | Phase | Contents | Status |
 |---|---|---|
-| 1. Foundation | App window, sidebar, status bar, Settings, About, folder scanning, file metadata (incl. EXIF), protected folders, app bundle script | done (unreleased) |
-| 2. Renamer | Rename steps, tokens, regex, numbering, live preview, safe execution with rollback, crash recovery, undo, History | done (unreleased) |
-| 3. Duplicate finder | Exact hashing with cache, name/metadata/fuzzy matching, explained scores, grouping, comparison view | done (unreleased) |
-| 4. File management | Selection rules, recommended keeper, live savings, Trash and restore, permanent delete | done (unreleased) |
-| 5. Advanced | Perceptual image hashing, saved presets, CSV/JSON reports, performance on 100k+ files | done (unreleased) |
+| 1. Foundation | App window, sidebar, status bar, Settings, About, folder scanning, file metadata (incl. EXIF), protected folders, app bundle script | done (0.2.0) |
+| 2. Renamer | Rename steps, tokens, regex, numbering, live preview, safe execution with rollback, crash recovery, undo, History | done (0.2.0) |
+| 3. Duplicate finder | Exact hashing with cache, name/metadata/fuzzy matching, explained scores, grouping, comparison view | done (0.2.0) |
+| 4. File management | Selection rules, recommended keeper, live savings, Trash and restore, permanent delete | done (0.2.0) |
+| 5. Advanced | Perceptual image hashing, saved presets, CSV/JSON reports, performance on 100k+ files | done (0.2.0) |
 
 ## Screenshots
 

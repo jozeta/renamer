@@ -4,6 +4,8 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-07)
+
 - Quick Look: Space, ⌘Y or Control-click → Quick Look previews the selected files in the file list
   and in duplicate groups, and follows the selection. Cloud files that aren't downloaded are never
   previewed.

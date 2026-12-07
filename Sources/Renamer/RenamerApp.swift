@@ -69,6 +69,8 @@ struct RenamerApp: App {
                 "Renames are journaled and can be undone in History, even after a crash.",
                 "Find identical files by hash and likely related ones by name, each with a score that explains itself.",
                 "Choose which copies to remove, move them to the Trash after a summary, and put them back from History.",
+                "Compare files side by side, preview with Quick Look, lock folders and hide matches that aren't duplicates.",
+                "Apply a step to some files only, fix name collisions with (2), and number with letters or Roman numerals.",
             ])
             .padding(LadaGlass.Spacing.l)
             .frame(width: 380)

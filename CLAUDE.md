@@ -140,7 +140,7 @@ when `claude-check` says it's old). Keyboard accessible, VoiceOver labels on eve
   interpreted; imported presets are validated; no `eval`-style execution; no network requests.
 - Keep CI (`.github/workflows/ci.yml`) green; record user-visible changes under "Unreleased" in
   `CHANGELOG.md`.
-- Version 0.1.0 (in `VERSION`). Shown in the app's About view, read from that file. Bump it on
+- Version 0.2.0 (in `VERSION`). Shown in the app's About view, read from that file. Bump it on
   every push that changes the app (patch: fixes, minor: features, major: breaking changes), and in
   the same commit move "Unreleased" under the new version and update the README's version and
   "What's new".
