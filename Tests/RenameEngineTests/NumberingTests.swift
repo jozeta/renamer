@@ -125,4 +125,11 @@ final class RenumberTests: XCTestCase {
         let proposals = PipelineEngine.apply(pipeline, to: [FileItemFixtures.item("/f/IMG_1.jpg")], context: RenameContext())
         guard case .error = proposals[0].status else { return XCTFail("an amount out of range was accepted") }
     }
+
+    func testABadPositionSaysSo() {
+        let pipeline = Pipeline(steps: [RenameStep(kind: .renumber(RenumberOptions(block: 9, amount: 5)))])
+        let proposals = PipelineEngine.apply(pipeline, to: [FileItemFixtures.item("/f/IMG_1.jpg")], context: RenameContext())
+        guard case let .error(message) = proposals[0].status else { return XCTFail("a bad position was accepted") }
+        XCTAssertTrue(message.contains("position"), message)
+    }
 }

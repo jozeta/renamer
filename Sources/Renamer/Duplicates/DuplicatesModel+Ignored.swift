@@ -65,7 +65,12 @@ extension DuplicatesModel {
                 }
             }.value
             guard let self else { return }
-            if let list = loaded.0 { for entry in list.entries { self.ignored.add(entry) } }
+            if var list = loaded.0 {
+                // Saved decisions are older than any made while they loaded.
+                list.merge(self.ignored.entries)
+                self.ignored = list
+                self.refreshShown()
+            }
             self.ignoredWarning = loaded.1
         }
     }

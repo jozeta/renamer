@@ -113,4 +113,23 @@ final class FolderLockTests: XCTestCase {
         let removed = Set(plan.items.map(\.url))
         XCTAssertFalse(model.shownGroups.contains { $0.files.contains { removed.contains($0.url) } })
     }
+
+    func testAFilterTurnedOnDuringARemovalApplies() async throws {
+        for index in 0..<3 { try write(folderA, "x\(index).txt", "x") }
+        try write(folderA, "y.txt", "y")
+        try write(folderB, "y.txt", "y")
+        await scan()
+        model.clearSelection()
+        let inside = try XCTUnwrap(model.visibleGroups.first { $0.files.count == 3 })
+        model.toggle(inside.files[0].url)
+        let plan = model.removalPlan()
+        let removal = Task { await model.remove(plan, permanently: true) }
+        let deadline = Date().addingTimeInterval(5)
+        while !model.isRemoving && Date() < deadline { await Task.yield() }
+        model.betweenFolders = true
+        _ = await removal.value
+        await model.settleShown()
+        XCTAssertEqual(model.visibleGroups.count, 1, "the copies inside folder A are hidden")
+        XCTAssertEqual(Set(model.visibleGroups.first?.files.map(\.name) ?? []), ["y.txt"])
+    }
 }

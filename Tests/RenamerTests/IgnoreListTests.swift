@@ -100,4 +100,20 @@ final class IgnoreListTests: XCTestCase {
         XCTAssertTrue(damaged.ignored.isEmpty)
         XCTAssertNotNil(damaged.ignoredWarning)
     }
+
+    func testADecisionMadeWhileLoadingIsTheNewest() async throws {
+        var saved = IgnoredMatches()
+        try write("x.txt", "same")
+        try write("y.txt", "same")
+        await scan(model)
+        let group = try XCTUnwrap(model.visibleGroups.first)
+        saved.add(IgnoredMatch(group: group))
+        try listFile.save(saved.encoded())
+
+        let loading = makeModel()
+        let fresh = IgnoredMatch(file: group.files[0].url, in: group)
+        loading.dismiss(group.files[0].url, in: group)
+        await loading.settleLoad()
+        XCTAssertEqual(loading.ignored.entries, [saved.entries[0], fresh])
+    }
 }

@@ -101,4 +101,45 @@ final class IgnoredMatchesTests: XCTestCase {
         XCTAssertEqual(IgnoredMatches.decode(ignored.encoded()), ignored)
         XCTAssertNil(IgnoredMatches.decode(Data("not json".utf8)))
     }
+
+    func testManyDecisionsAddQuickly() {
+        let start = Date()
+        var ignored = IgnoredMatches()
+        ignored.merge((0..<50_000).map { IgnoredMatch(group: identical(["/a\($0)", "/b\($0)"])) })
+        XCTAssertEqual(ignored.entries.count, 50_000)
+        XCTAssertEqual(IgnoredMatches.decode(ignored.encoded())?.entries.count, 50_000)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+    }
+
+    func testTheSavedFileAlwaysFitsWhatIsRead() throws {
+        var ignored = IgnoredMatches()
+        for index in 0..<100 { ignored.add(IgnoredMatch(group: identical(["/photos/2024/\(index)/a.jpg", "/photos/2024/\(index)/b.jpg"]))) }
+        let data = ignored.encoded(limit: 2_000)
+        XCTAssertLessThanOrEqual(data.count, 2_000)
+        XCTAssertFalse((String(bytes: data, encoding: .utf8) ?? "").contains("\\/"), "slashes are written as they are")
+        let kept = try XCTUnwrap(IgnoredMatches.decode(data))
+        XCTAssertEqual(kept.entries.last, ignored.entries.last, "the newest decisions are kept")
+    }
+
+    func testANewCopyNeverBringsDismissedFilesTogether() {
+        var ignored = IgnoredMatches()
+        ignored.add(IgnoredMatch(group: identical(["/A", "/B", "/C"])))
+        let (groups, hidden) = ignored.apply(to: [identical(["/A", "/B", "/C", "/D"])])
+        XCTAssertEqual(hidden, 1)
+        for group in groups {
+            XCTAssertLessThanOrEqual(Set(group.files.map(\.url.path)).intersection(["/A", "/B", "/C"]).count, 1)
+        }
+        XCTAssertEqual(groups.count, 1, "the new copy is shown with one of them")
+    }
+
+    func testANewLinkNeverBringsDismissedRelatedFilesTogether() {
+        let (first, second, third) = (item("/r1.jpg"), item("/r2.jpg"), item("/r3.jpg"))
+        let pairs = [PairScore(first: first.url, second: third.url, score: 80, evidence: []),
+                     PairScore(first: second.url, second: third.url, score: 80, evidence: [])]
+        let group = DuplicateGroup(kind: .likelyRelated, files: [first, second, third], score: 80, evidence: [], pairs: pairs)
+        var ignored = IgnoredMatches()
+        ignored.add(IgnoredMatch(group: DuplicateGroup(kind: .likelyRelated, files: [first, second], score: 80, evidence: [])))
+        let (groups, _) = ignored.apply(to: [group])
+        XCTAssertFalse(groups.contains { Set($0.files.map(\.url.path)).isSuperset(of: ["/r1.jpg", "/r2.jpg"]) })
+    }
 }

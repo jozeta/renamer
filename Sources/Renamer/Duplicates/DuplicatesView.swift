@@ -197,6 +197,7 @@ struct DuplicatesView: View {
     @ViewBuilder private var detail: some View {
         if let group = model.selectedGroup {
             ComparisonView(group: group, model: model)
+                .id(group.id) // a new group starts with no rows selected (Quick Look reads them)
         } else {
             LGStateView(.empty, title: "Select a group", message: "Its files, and why they are grouped, are shown here.")
         }

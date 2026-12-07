@@ -301,11 +301,13 @@ final class DuplicatesModel {
         // Only the result the removal was planned from (Cancel or a new scan replaces it).
         if let result, generation == started {
             let remaining = result.removing(gone)
+            let filtersBefore = shownGeneration
             let shown = await shown(of: remaining)
             if generation == started {
                 shownGeneration += 1 // a refresh started from the old result must not overwrite this
-                apply(shown)
                 phase = .finished(remaining)
+                // A filter, lock or "not duplicates" changed meanwhile: work the groups out again.
+                if shownGeneration - 1 == filtersBefore { apply(shown) } else { refreshShown() }
             }
         }
         files.replace(Dictionary(gone.map { ($0.path, FileItem?.none) }) { first, _ in first })

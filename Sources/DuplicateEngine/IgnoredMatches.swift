@@ -28,7 +28,7 @@ public struct IgnoredMatch: Codable, Hashable, Sendable, Identifiable {
 
 /// Matches the user marked as not duplicates. They are left out of every later result; a moved or
 /// renamed file shows again (the safe direction).
-public struct IgnoredMatches: Codable, Sendable, Equatable {
+public struct IgnoredMatches: Codable, Sendable {
     /// The most paths kept over all decisions; past it, the oldest decisions go.
     public static let maximumPaths = 200_000
     /// The largest file loaded (200,000 long paths).
@@ -36,8 +36,18 @@ public struct IgnoredMatches: Codable, Sendable, Equatable {
 
     /// Oldest first.
     public private(set) var entries: [IgnoredMatch] = []
+    /// The same decisions as a set, and their paths counted, so adding stays quick.
+    private var known = Set<IgnoredMatch>()
+    private var totalPaths = 0
+
+    private enum CodingKeys: String, CodingKey { case entries }
 
     public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        merge(try container.decode([IgnoredMatch].self, forKey: .entries))
+    }
 
     public var isEmpty: Bool { entries.isEmpty }
 
@@ -46,21 +56,44 @@ public struct IgnoredMatches: Codable, Sendable, Equatable {
     @discardableResult
     public mutating func add(_ match: IgnoredMatch) -> Bool {
         guard match.size <= Self.maximumPaths else { return false }
-        guard !entries.contains(match) else { return true }
+        guard known.insert(match).inserted else { return true }
         entries.append(match)
-        var total = entries.reduce(0) { $0 + $1.size }
-        while total > Self.maximumPaths, let oldest = entries.first {
-            total -= oldest.size
-            entries.removeFirst()
-        }
+        totalPaths += match.size
+        trim()
         return true
+    }
+
+    /// Adds many decisions (oldest first) and trims once.
+    public mutating func merge(_ new: [IgnoredMatch]) {
+        for match in new where match.size <= Self.maximumPaths && known.insert(match).inserted {
+            entries.append(match)
+            totalPaths += match.size
+        }
+        trim()
+    }
+
+    private mutating func trim() {
+        guard totalPaths > Self.maximumPaths else { return }
+        var drop = 0
+        while totalPaths > Self.maximumPaths, drop < entries.count {
+            totalPaths -= entries[drop].size
+            known.remove(entries[drop])
+            drop += 1
+        }
+        entries.removeFirst(drop)
     }
 
     public mutating func remove(_ unwanted: Set<IgnoredMatch>) {
         entries.removeAll { unwanted.contains($0) }
+        known.subtract(unwanted)
+        totalPaths = entries.reduce(0) { $0 + $1.size }
     }
 
-    public mutating func removeAll() { entries = [] }
+    public mutating func removeAll() {
+        entries = []
+        known = []
+        totalPaths = 0
+    }
 
     /// The groups without the ignored matches: each is split again over the matches left, and groups
     /// left with one file disappear. `hidden` counts the groups that changed or went. Ids stay stable
@@ -82,15 +115,29 @@ public struct IgnoredMatches: Codable, Sendable, Equatable {
         return (result, hidden)
     }
 
-    public func encoded() -> Data { (try? JSONEncoder().encode(self)) ?? Data() }
+    /// The list as saved, at most `limit` bytes (what `decode`'s reader accepts): past it, the
+    /// oldest decisions are left out, so the file can always be read again.
+    public func encoded(limit: Int = maximumFileSize) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        var kept = entries[...]
+        while true {
+            let data = (try? encoder.encode(["entries": Array(kept)])) ?? Data()
+            if data.count <= limit || kept.isEmpty { return data }
+            // Drop in proportion to the excess, at least one decision.
+            let excess = Double(data.count - limit) / Double(data.count)
+            kept = kept.dropFirst(max(1, Int((Double(kept.count) * excess).rounded(.up))))
+        }
+    }
 
     /// The saved list, or nil when the data is damaged.
     public static func decode(_ data: Data) -> IgnoredMatches? {
-        guard let decoded = try? JSONDecoder().decode(IgnoredMatches.self, from: data) else { return nil }
-        var list = IgnoredMatches()
-        for entry in decoded.entries { list.add(entry) }
-        return list
+        try? JSONDecoder().decode(IgnoredMatches.self, from: data)
     }
+}
+
+extension IgnoredMatches: Equatable {
+    public static func == (lhs: IgnoredMatches, rhs: IgnoredMatches) -> Bool { lhs.entries == rhs.entries }
 }
 
 /// Which decisions mention which path, to tell quickly whether two files may be matched.
@@ -123,11 +170,16 @@ private struct Index {
         guard paths.contains(where: { member[$0] != nil || single[$0] != nil }) else { return [group] }
         switch group.kind {
         case .likelyRelated, .visuallySimilar:
-            return group.regrouped(keeping: group.pairs.filter { !isIgnored($0.first.path, $0.second.path) })
+            let bucket = buckets(group.files)
+            return group.regrouped(keeping: group.pairs.filter {
+                bucket[$0.first] == bucket[$0.second] && !isIgnored($0.first.path, $0.second.path)
+            })
         case .identical, .emptyFiles:
             // A group dismissed as a whole: nothing left, without comparing every pair.
             if coveredByOneDecision(Set(paths)) { return [] }
-            return group.split(into: linkedParts(group.files))
+            let bucket = buckets(group.files)
+            let parts = Dictionary(grouping: group.files) { bucket[$0.url] ?? 0 }.values.map { Array($0) }
+            return group.split(into: parts)
         }
     }
 
@@ -138,25 +190,18 @@ private struct Index {
         }
     }
 
-    /// Files linked by matches that aren't ignored (every two files of an identical group match).
-    /// Walks the links from each unvisited file, so each file is visited once.
-    private func linkedParts(_ files: [FileItem]) -> [[FileItem]] {
-        var unvisited = files
-        var parts: [[FileItem]] = []
-        while let start = unvisited.popLast() {
-            var part = [start], queue = [start]
-            while let current = queue.popLast() {
-                var still: [FileItem] = []
-                for other in unvisited {
-                    if isIgnored(current.url.path, other.url.path) { still.append(other) } else {
-                        part.append(other)
-                        queue.append(other)
-                    }
-                }
-                unvisited = still
-            }
-            parts.append(part)
+    /// Puts each file in the first part holding no file it was dismissed against, so no part ever
+    /// holds two files the user said aren't duplicates (a new copy can't bring them together).
+    private func buckets(_ files: [FileItem]) -> [URL: Int] {
+        var parts: [[String]] = []
+        var bucket: [URL: Int] = [:]
+        for file in files {
+            let path = file.url.path
+            let index = parts.firstIndex { part in !part.contains { isIgnored($0, path) } } ?? parts.count
+            if index == parts.count { parts.append([]) }
+            parts[index].append(path)
+            bucket[file.url] = index
         }
-        return parts
+        return bucket
     }
 }
