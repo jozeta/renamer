@@ -34,7 +34,7 @@ Native SwiftUI and AppKit, no third-party code, no network access.
 
 - Signed and notarized downloads: `scripts/release.sh` builds a copy that opens on other Macs
   without warnings.
-- Builds with older Xcode SDKs again.
+- Duplicates: a file row no longer keeps showing the previous file's thumbnail.
 
 ### 0.2.0 (2026-12-07)
 
