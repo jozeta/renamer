@@ -148,4 +148,4 @@ when `claude-check` says it's old). Keyboard accessible, VoiceOver labels on eve
   "What's new".
 - The README stays detailed: what it is, installation, configuration and settings, how-tos, and
   screenshots in a grid with a caption under each.
-- There is no GitHub remote yet. Don't push or create repos unless asked.
+- Public GitHub repo: `jozeta/renamer` (branch `main`). Don't push or publish releases unless asked.
