@@ -3,7 +3,7 @@
 A native macOS power renamer and duplicate finder for people who manage large file collections:
 photos, video, documents, archives and source code.
 
-**Version:** 0.2.1 · **Status:** early development. The Renamer with presets, History, finding
+**Version:** 0.2.2 · **Status:** early development. The Renamer with presets, History, finding
 duplicates (identical, likely related and visually similar) and removing them all work.
 Started 2026-12-03.
 
@@ -29,6 +29,10 @@ Started 2026-12-03.
 Native SwiftUI and AppKit, no third-party code, no network access.
 
 ## What's new
+
+### 0.2.2 (2026-12-22)
+
+- renamer has its own icon. From source, `./run-app.sh` builds the app and opens it with that icon.
 
 ### 0.2.1 (2026-12-07)
 
