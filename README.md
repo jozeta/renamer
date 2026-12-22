@@ -158,7 +158,7 @@ once with `xcrun notarytool store-credentials <profile> --apple-id <Apple ID> --
 `RENAMER_NOTARY_PROFILE` picks the profile (default `LadaNotary`), `RENAMER_SIGN_IDENTITY` the
 certificate. Notarization takes a few minutes; the script stops with Apple's log if it is refused.
 
-For development, `swift run` opens the app straight from the build.
+For development, `./run-app.sh` builds the app for this Mac and opens it.
 
 To try every feature on safe sample files, build a test folder (about 60 MB) and open it:
 

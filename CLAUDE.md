@@ -15,7 +15,7 @@ behaviour.** Build order is its five phases (section 8), one implementation plan
 ## Commands
 
 ```sh
-swift run           # opens the app window (or: claude-update)
+./run-app.sh        # builds and opens the app with its own icon (or: claude-update)
 swift build
 swift test
 swiftlint           # if installed (brew install swiftlint)

@@ -4,6 +4,8 @@ All notable changes to renamer are listed here, newest first.
 
 ## Unreleased
 
+- The app has its own icon (`Resources/AppIcon.icns`). `./run-app.sh` builds the app and opens it with that icon.
+
 ## 0.2.1 (2026-12-07)
 
 - Duplicates: a file row no longer keeps showing the previous file's thumbnail.
